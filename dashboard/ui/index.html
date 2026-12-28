@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AgentWeather</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="sky" id="root">
+<div class="bg" data-s="clear" aria-hidden="true"><div class="g haze"></div><div class="g rainy"></div><div class="g storm"></div><div class="g clear"></div><div class="night"></div><div class="orb sun"></div><div class="orb moon"></div>
+<svg class="hills" viewBox="0 0 1280 240" preserveAspectRatio="xMidYMax slice"><path d="M0 110C120 60 200 88 300 66S470 20 580 58 760 84 860 50 1080 32 1280 90V240H0Z" fill="#0b1424" opacity=".22"></path><path d="M0 160C140 104 260 140 380 112S600 88 720 124 960 92 1080 116 1220 140 1280 128V240H0Z" fill="#0b1424" opacity=".3"></path><path d="M660 168 700 112 740 168ZM648 168 651 84 654 168ZM672 168 675 92 678 168ZM722 168 725 92 728 168ZM746 168 749 84 752 168Z" class="msq" fill="#dfe6f0"></path><path d="M0 184C180 150 320 172 480 158S800 150 960 164 1180 156 1280 168V240H0Z" fill="#0b1424" opacity=".45"></path></svg>
+<div class="cw"><div class="fl c2"><img src="cloud_back.webp" alt=""></div><svg class="bolt" viewBox="0 0 120 190" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M70 0 48 58 66 64 34 122 50 126 22 188M66 64 92 104 84 110 100 142" stroke="#ffb84d" stroke-width="11" opacity=".3"></path><path d="M70 0 48 58 66 64 34 122 50 126 22 188M66 64 92 104 84 110 100 142" stroke="#fff2cf" stroke-width="3"></path></svg><div class="fl c1"><img src="cloud_main.webp" alt=""><img class="warm" src="cloud_mainw.webp" alt=""></div></div>
+<div class="fog"><i style="top: 180px; left: -20%"></i><i style="top: 330px; left: 25%; animation-delay: -9s"></i></div><canvas class="wet" style="width: 100%; height: auto"></canvas></div>
+<div class="shell">
+<div class="rail"><strong class="logo" style="font-weight:500;font-size:14px;line-height:1.15;text-align:center">Agent<br>Weather</strong><nav class="nav" aria-label="Sections"><div class="pill"></div><button type="button" data-go="0"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 11.200A3.500 3.500 0 0 0 7 18Z"></path></svg><span>Now</span></button><button type="button" data-go="1"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h3"></path></svg><span>Report</span></button><button type="button" data-go="2"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"></circle><circle cx="5" cy="18" r="2"></circle><circle cx="19" cy="18" r="2"></circle><path d="M11 7 6 16M13 7l5 9M7 18h10"></path></svg><span>Agents</span></button><button type="button" data-go="3"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h4l3-8 4 14 3-6h4"></path></svg><span>Drift</span></button><button type="button" data-go="4"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V10M12 20V4M19 20v-7"></path></svg><span>Models</span></button><button type="button" data-go="5"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6c0-3 16-3 16 0v12c0 3-16 3-16 0zM4 6c0 3 16 3 16 0M4 12c0 3 16 3 16 0"></path></svg><span>Data</span></button></nav></div>
+<main class="view" id="view"><p class="lead" style="padding-top:60px">Loading the latest forecast…</p></main>
+</div></div>
+<script src="app.js"></script>
+</body>
+</html>
