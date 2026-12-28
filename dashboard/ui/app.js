@@ -1,6 +1,8 @@
 /* AgentWeather interface. Receives one JSON payload from Streamlit (src/agentweather/dashboard_data.py) and draws it. */
 'use strict';
 const root = document.getElementById('root'), view = document.getElementById('view'), bg = root.querySelector('.bg');
+// Streamlit marks its iframes scrolling="no", so the page itself cannot scroll: this inner element does.
+const scroller = document.getElementById('scroll');
 const $ = (s, r = root) => r.querySelector(s), $$ = (s, r = root) => [...r.querySelectorAll(s)];
 // Every value from the data goes through esc() before it becomes markup.
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -41,7 +43,7 @@ const hbars = (rows, signed) => { const mx = Math.max(...rows.map(r => Math.abs(
 const foot = () => `<p class="foot"><span>Built by Muhammad Haroon, <a href="https://github.com/haroon-ai1" target="_blank" rel="noopener">github.com/haroon-ai1</a></span><span>Data: Open-Meteo, OpenWeather, AQICN</span></p>`;
 function headline() {
   const H = D.hours, i = H.findIndex(h => h.aqi > 150);
-  if (i === 0) { const j = H.findIndex(h => h.aqi <= 150); return j < 0 ? 'Unhealthy air for the next 24 hours' : `Unhealthy air until ${H[j].short}`; }
+  if (i === 0) { const j = H.findIndex(h => h.aqi <= 150); if (j < 0) return 'Unhealthy air for the next 24 hours'; const z = H.findLastIndex(h => h.aqi > 150); return z < j ? `Unhealthy air until ${H[j].short}` : `Unhealthy air at times until ${H[z + 1]?.short ?? 'tomorrow'}`; }
   if (i > 0) return `Air turns unhealthy around ${H[i].short}`;
   const r = H.findIndex(h => h.rp >= 50); if (r >= 0) return r ? `Rain likely from ${H[r].short}` : 'Rain likely now';
   return 'No unhealthy air expected in the next 24 hours';
@@ -112,9 +114,9 @@ function draw(animate = true) {
   if (D.empty) { view.innerHTML = `<div class="stack in" style="padding-top:60px">${title('Waiting for the first data', `Run the “One-time setup” workflow in your GitHub repository’s Actions tab. It collects the history, trains the models and makes the first forecast. This page then fills itself in.`)}</div>`; bg.dataset.s = 'clear'; bg.classList.add('sub'); return; }
   const late = D.ageHours > 3 ? `<p class="banner">The newest data is ${Math.round(D.ageHours)} hours old. The hourly job may have stopped.</p>` : '', demo = D.demo ? '<p class="banner">Demo mode: these numbers are simulated, not real measurements.</p>' : '';
   const bad = D.unreadable?.length ? `<p class="banner">Some data could not be read just now: ${esc(D.unreadable.join(', '))}. Those sections may look empty.</p>` : '';
-  const keep = scrollY;
+  const keep = scroller.scrollTop;
   view.innerHTML = `<div class="top"><span style="font-size:17px;font-weight:500">${esc(D.city)}</span><span class="mut" style="font-size:15px">Latest data ${esc(D.updated)}${D.now.aqi == null ? '' : `, AQI ${D.now.aqi}`}${D.now.temp == null ? '' : `, ${Math.round(D.now.temp)}°C`}</span></div>${demo}${late}${bad}<div class="stack ${animate ? 'in' : ''}">${VIEWS[S.v]()}${foot()}</div>`;
-  if (!animate) scrollTo(0, keep);
+  if (!animate) scroller.scrollTo(0, keep);
   sync();
 }
 function sync() {
@@ -183,14 +185,16 @@ function rain(n) {
   return !calm.matches;
 }
 
+(() => { const c = document.createElement('canvas'); c.width = c.height = 160; const g = c.getContext('2d'), d = g.createImageData(160, 160); for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.random() * 255; d.data[i + 3] = 7; } g.putImageData(d, 0, 0); $('.grain').style.backgroundImage = `url(${c.toDataURL()})`; })();
+
 /* ---------- input ---------- */
-function to(v) { if (v === S.v || !D) return; S.v = v; S.on = false; root.style.setProperty('--i', v); view.classList.add('out'); setTimeout(() => { draw(); scrollTo(0, 0); view.classList.remove('out'); }, calm.matches ? 0 : 190); }
+function to(v) { if (v === S.v || !D) return; S.v = v; S.on = false; root.style.setProperty('--i', v); view.classList.add('out'); setTimeout(() => { draw(); scroller.scrollTo(0, 0); view.classList.remove('out'); }, calm.matches ? 0 : 190); }
 const endTips = () => { S.tip = -1; store.set('aw-tips', 'seen'); };
 root.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.go) to(+d.go);
   else if (d.m) { S.m = +d.m; sync(); }
-  else if (d.set) { S[d.set] = d.set === 'rep' ? +d.val : d.val; draw(false); if (d.set === 'rep') scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); else $(`[data-set="${d.set}"][data-val="${d.val}"]`)?.focus({ preventScroll: true }); }
+  else if (d.set) { S[d.set] = d.set === 'rep' ? +d.val : d.val; draw(false); if (d.set === 'rep') scroller.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); else $(`[data-set="${d.set}"][data-val="${d.val}"]`)?.focus({ preventScroll: true }); }
   else if (d.act === 'play') { if (!S.on && tt > N() - 1.1) tt = 0; S.on = !S.on; if (S.tip >= 0) endTips(); sync(); }
   else if (d.act === 'help') { S.tip = 0; sync(); } else if (d.act === 'next') { S.tip++; sync(); } else if (d.act === 'skip') { endTips(); sync(); }
   else if (d.act === 'details') send('streamlit:setComponentValue', { value: { page: 'details', at: Date.now() }, dataType: 'json' });
