@@ -6,7 +6,7 @@ Data: 17,521 hourly rows from 2024-12-29 to 2026-12-29 (Islamabad, local time As
 
 | metric               |   count |   mean |   std |   min |   p05 |   median |    p95 |    max |   imputed_% |   lag24_autocorr |
 |:---------------------|--------:|-------:|------:|------:|------:|---------:|-------:|-------:|------------:|-----------------:|
-| AQI (US EPA)         |   17521 | 114.72 | 31.12 |  52   | 70    |   111    | 164    | 209    |           0 |             0.81 |
+| AQI (US EPA)         |   17521 | 114.64 | 31.05 |  52   | 70    |   110    | 164    | 209    |           0 |             0.81 |
 | Temperature (°C)     |   17521 |  21.99 |  7.92 |   2.8 |  9.2  |    23    |  34.1  |  44.3  |           0 |             0.97 |
 | Precipitation (mm/h) |   17521 |   0.12 |  0.67 |   0   |  0    |     0    |   0.5  |  15.9  |           0 |             0.08 |
 | Humidity (%)         |   17521 |  59.69 | 20.96 |   7   | 22    |    62    |  91    | 100    |           0 |             0.85 |
@@ -15,18 +15,18 @@ Data: 17,521 hourly rows from 2024-12-29 to 2026-12-29 (Islamabad, local time As
 
 ## Imputation share (% of hours by method)
 
-|                  |   secondary source |   observed (primary source) |
-|:-----------------|-------------------:|----------------------------:|
-| aqi              |              99.58 |                        0.42 |
-| temperature_c    |               0    |                      100    |
-| precipitation_mm |               0    |                      100    |
-| humidity_pct     |               0    |                      100    |
-| uv_index         |               0    |                      100    |
-| wind_speed_ms    |               0    |                      100    |
-| pm2_5            |              99.58 |                        0.42 |
-| wind_dir_deg     |               0    |                      100    |
-| pressure_hpa     |               0    |                      100    |
-| cloud_cover_pct  |               0    |                      100    |
+|                  |   observed (primary source) |   secondary source |
+|:-----------------|----------------------------:|-------------------:|
+| aqi              |                        99.9 |                0.1 |
+| temperature_c    |                       100   |                0   |
+| precipitation_mm |                       100   |                0   |
+| humidity_pct     |                       100   |                0   |
+| uv_index         |                       100   |                0   |
+| wind_speed_ms    |                       100   |                0   |
+| pm2_5            |                       100   |                0   |
+| wind_dir_deg     |                       100   |                0   |
+| pressure_hpa     |                       100   |                0   |
+| cloud_cover_pct  |                       100   |                0   |
 
 ## Key observations
 
