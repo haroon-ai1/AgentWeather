@@ -39,6 +39,7 @@ TARGET_LABEL = {
 FAMILY_LABEL = {"naive": "24 h ago", "prophet": "Prophet", "ridge": "Ridge", "random_forest": "Random Forest", "lstm": "LSTM"}
 AGENTS = [("forecast_agent", "Forecast Agent"), ("alert_agent", "Alert Agent"),
           ("weather_report_agent", "Weather Report Agent"), ("drift_agent", "Drift Agent")]
+CALLER = dict(AGENTS) | {"assistant": "Ask AgentWeather"}
 LEDGER_LABEL = {m[1]: m[2] for m in METRICS} | {"rain_probability": "Rain probability", "pm2_5": "PM2.5", "wind_dir_deg": "Wind direction"}
 
 
@@ -82,6 +83,7 @@ def build_payload(read: Reader, settings: Settings, now: pd.Timestamp | None = N
     }
     payload["hours"], payload["models_used"] = _hours(read("forecast_ledger", 3), loc)
     runs = read("ledger_runs", 7)
+    payload["past"] = _past(features, payload["hours"], loc)
     payload["alerts"], payload["alertHistory"] = _alerts(read("alerts", 7), runs, when, loc)
     payload["reports"] = _reports(read("weather_reports", 14), when)
     payload["agents"] = _agents(read("agent_decisions", 2), runs, read("agent_calls", 7), read("failed_calls", 14), when)
@@ -90,6 +92,24 @@ def build_payload(read: Reader, settings: Settings, now: pd.Timestamp | None = N
     payload["models"] = _models(read("model_evaluations", 120), read("shap_importance", 120), when)
     payload["eda"] = _eda(features, tz)
     return payload
+
+
+def _past(features: pd.DataFrame, hours: list[dict], loc, n: int = 12) -> list[dict]:
+    """The last measured hours in the same shape as the forecast (rain chance does not exist for the past)."""
+    tail = features.tail(n)
+    # only when the forecast continues right after the newest measurement, otherwise the line would hide a gap
+    if tail.empty or not hours or f"{loc(tail['timestamp'].iloc[-1] + pd.Timedelta(hours=1)):%a %H:%M}" != hours[0]["short"]:
+        return []
+    out = []
+    for _, r in tail.iterrows():
+        t = loc(r["timestamp"])
+        out.append({
+            "past": True, "day": f"{t:%A} {t.day} {t:%B}", "h": t.hour, "short": f"{t:%a} {t:%H:%M}",
+            "aqi": _num(r["aqi"], 0), "cat": aqi_category(r["aqi"]), "t": _num(r["temperature_c"], 1),
+            "mm": _num(r["precipitation_mm"]), "rp": None, "hu": _num(r["humidity_pct"], 0), "uv": _num(r["uv_index"], 1),
+            "ws": _num(r["wind_speed_ms"] * 3.6, 1), "wd": _num(r["wind_dir_deg"], 0), "from": compass(r["wind_dir_deg"]),
+        })
+    return out
 
 
 def _hours(ledger: pd.DataFrame, loc) -> tuple[list[dict], dict]:
@@ -165,7 +185,7 @@ def _agents(decisions: pd.DataFrame, runs: pd.DataFrame, calls: pd.DataFrame, fa
         stats["success"] = _num((calls["status"] == "success").mean() * 100, 0)
         stats["latency"] = _num(calls["latency_ms"].median() / 1000, 1)
     fails = [] if failed.empty else [
-        {"agent": dict(AGENTS).get(r["agent"], r["agent"]), "time": when(r["timestamp"]), "status": r["status"],
+        {"agent": CALLER.get(r["agent"], r["agent"]), "time": when(r["timestamp"]), "status": r["status"],
          "model": r["model"], "attempt": int(r["attempt"]), "error": str(r["error"])[:160]}
         for _, r in failed.sort_values("timestamp", ascending=False).head(30).iterrows()]
     recent = [

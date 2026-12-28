@@ -153,6 +153,13 @@ the current champion **on the same validation window** by at least 0.5 % RMSE (`
   `GROQ_MODELS`), then an optional second OpenAI-compatible provider, then the template. Each attempt is retried on
   429/5xx/timeouts and logged.
 
+## Ask AgentWeather (dashboard assistant)
+
+Ready-made questions are answered by fixed rules. Typed questions go to the same LLM chain with the last 12 measured and
+next 24 forecast hours as the only source; answers with a figure that is not in that table are rejected and the rules
+answer instead. Every call is logged in `aw_agent_calls` / `aw_failed_calls`. Limits: 10 typed questions per visit, 40 per
+hour for all visitors. It is an extra on top of the four LangGraph agents, not one of them. Code: `assistant.py`.
+
 ## Feature groups (Hopsworks)
 
 | Feature group | Content |
@@ -212,6 +219,8 @@ When Hopsworks works again, put all keys in `.env`, run `python -m agentweather 
    HOPSWORKS_API_KEY = "..."
    HOPSWORKS_PROJECT = "..."
    ```
+   Optional: add `GROQ_API_KEY = "..."` as well, so visitors can type their own questions in **Ask AgentWeather**.
+   Without it the four ready-made questions still work.
 3. Deploy and put the URL at the top of this README and in the report.
 
 ## Run locally
