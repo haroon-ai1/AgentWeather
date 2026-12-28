@@ -41,7 +41,8 @@ IMP_LABELS = {
     IMP_CLIMATOLOGY: "hour-of-day profile",
 }
 
-# Source priority per variable: first available source wins.
+# Source priority per variable: first available source wins. The first source must exist for the whole
+# training history AND live, otherwise models are trained on one source and fed with another.
 SOURCE_PRIORITY: dict[str, list[str]] = {
     "temperature_c": ["openmeteo_weather", "openweather_current", "aqicn"],
     "humidity_pct": ["openmeteo_weather", "openweather_current", "aqicn"],
@@ -53,12 +54,12 @@ SOURCE_PRIORITY: dict[str, list[str]] = {
     "cloud_cover_pct": ["openmeteo_weather", "openweather_current"],
     "dew_point_c": ["openmeteo_weather", "aqicn"],
     "uv_index": ["openmeteo_air", "openmeteo_weather"],
-    "pm2_5": ["openweather_air", "openmeteo_air"],
-    "pm10": ["openweather_air", "openmeteo_air"],
-    "ozone": ["openweather_air", "openmeteo_air"],
-    "no2": ["openweather_air", "openmeteo_air"],
-    "so2": ["openweather_air", "openmeteo_air"],
-    "co": ["openweather_air", "openmeteo_air"],
+    "pm2_5": ["openmeteo_air", "openweather_air"],
+    "pm10": ["openmeteo_air", "openweather_air"],
+    "ozone": ["openmeteo_air", "openweather_air"],
+    "no2": ["openmeteo_air", "openweather_air"],
+    "so2": ["openmeteo_air", "openweather_air"],
+    "co": ["openmeteo_air", "openweather_air"],
 }
 
 # Physical plausibility ranges. Values outside are treated as missing.

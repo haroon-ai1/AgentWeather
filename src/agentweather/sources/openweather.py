@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -15,6 +16,8 @@ import pandas as pd
 
 from ..config import Settings
 from .http import SourceError, get_json
+
+log = logging.getLogger(__name__)
 
 BASE = "https://api.openweathermap.org/data/2.5"
 SOURCE_CURRENT = "openweather_current"
@@ -100,10 +103,10 @@ def fetch_air_history(settings: Settings, start: datetime, end: datetime) -> pd.
     key = _require_key(settings)
     start = start.astimezone(timezone.utc)
     end = end.astimezone(timezone.utc)
-    frames = []
-    cur = start
-    while cur < end:
-        stop = min(cur + timedelta(days=HISTORY_CHUNK_DAYS), end)
+    frames, errors, failed_in_a_row = [], [], 0
+    stop = end
+    while stop > start and failed_in_a_row < 2:  # newest first; stop when the plan offers no older data
+        cur = max(stop - timedelta(days=HISTORY_CHUNK_DAYS), start)
         params = {
             "lat": settings.latitude,
             "lon": settings.longitude,
@@ -111,9 +114,17 @@ def fetch_air_history(settings: Settings, start: datetime, end: datetime) -> pd.
             "end": int(stop.timestamp()),
             "appid": key,
         }
-        frames.append(parse_air(get_json(f"{BASE}/air_pollution/history", params, timeout=max(settings.http_timeout_s, 60))))
-        cur = stop
+        try:
+            frames.append(parse_air(get_json(f"{BASE}/air_pollution/history", params, timeout=max(settings.http_timeout_s, 60))))
+            failed_in_a_row = 0
+        except SourceError as exc:  # one bad month must not throw away the others
+            errors.append(str(exc))
+            failed_in_a_row += 1
+            log.warning("openweather history %s to %s: %s", cur.date(), stop.date(), exc)
+        stop = cur
     if not frames:
+        if errors:
+            raise SourceError(errors[0])
         return pd.DataFrame()
     out = pd.concat(frames, ignore_index=True)
-    return out.drop_duplicates(subset=["timestamp"], keep="last").reset_index(drop=True)
+    return out.drop_duplicates(subset=["timestamp"], keep="last").sort_values("timestamp").reset_index(drop=True)

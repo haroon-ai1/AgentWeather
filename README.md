@@ -108,8 +108,8 @@ last drift check, last retrain request), so the hourly graph remembers what it a
 | Source | Used for | History? |
 |---|---|---|
 | **Open-Meteo forecast / historical-forecast API** | temperature, humidity, dew point, precipitation, pressure, cloud cover, wind, gusts | yes (same models live and in the archive → no train/serve skew) |
-| **Open-Meteo air-quality API (CAMS)** | UV index, fallback pollutants, its own US AQI as a feature | yes (from Aug 2022) |
-| **OpenWeather Air Pollution API** | PM2.5, PM10, O₃, NO₂, SO₂, CO (primary) | yes (history endpoint, since Nov 2020) |
+| **Open-Meteo air-quality API (CAMS)** | PM2.5, PM10, O₃, NO₂, SO₂, CO (primary), UV index, its own US AQI as a feature | yes (from Aug 2022) |
+| **OpenWeather Air Pollution API** | fallback pollutants during outages | as far back as the plan allows |
 | **OpenWeather current weather** | fallback for weather variables during outages | live only |
 | **AQICN station feed** | station AQI (kept as a separate column, last-resort AQI fallback), fallback weather | live only |
 
@@ -259,6 +259,9 @@ tests/                                   unit + end-to-end tests
 ## Troubleshooting
 
 * **`HOPSWORKS_API_KEY is not set`** — add the secret (Actions) or `.env` (local); or use `STORE_BACKEND=local`.
+* **Hopsworks login fails although the key is right** — compare the address in your browser when the project is open. If the
+  part after `https://` is not `eu-west.cloud.hopsworks.ai`, add it as the GitHub variable `HOPSWORKS_HOST` (and as a
+  Streamlit secret).
 * **OpenWeather 401** — a new key needs time to activate; the pipeline keeps running on Open-Meteo meanwhile
   (runs are marked *degraded*).
 * **Groq model retired / 404** — set `GROQ_MODELS` to current models from the Groq console; agents fall back to

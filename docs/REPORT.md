@@ -21,8 +21,8 @@ monitors data and model drift. Every agent decision is logged.
 | Source | Variables | Live | History | Role |
 |---|---|---|---|---|
 | Open-Meteo forecast / historical-forecast API | temperature, humidity, dew point, precipitation, sea-level pressure, cloud cover, wind speed/direction/gusts | ✓ | ✓ (2022+) | primary weather source |
-| Open-Meteo air-quality API (CAMS global) | UV index, PM2.5, PM10, O₃, NO₂, SO₂, CO, US AQI | ✓ | ✓ (Aug 2022+) | primary UV; fallback pollutants; its US AQI is a model feature |
-| OpenWeather Air Pollution API | PM2.5, PM10, O₃, NO₂, SO₂, CO | ✓ | ✓ (Nov 2020+) | primary pollutants |
+| Open-Meteo air-quality API (CAMS global) | UV index, PM2.5, PM10, O₃, NO₂, SO₂, CO, US AQI | ✓ | ✓ (Aug 2022+) | primary UV; primary pollutants; its US AQI is a model feature |
+| OpenWeather Air Pollution API | PM2.5, PM10, O₃, NO₂, SO₂, CO | ✓ | as far back as the plan allows | fallback pollutants |
 | OpenWeather current weather | temperature, humidity, pressure, wind, clouds, rain | ✓ | ✗ | fallback during outages |
 | AQICN (WAQI) station feed | station AQI, temperature, humidity, wind, pressure | ✓ | ✗ | separate AQI column, last-resort fallback |
 
@@ -141,7 +141,7 @@ Paste the "Agent performance" section of `docs/RESULTS.md` and comment on:
 
 | Issue | Fix |
 |---|---|
-| No free historical weather in OpenWeather, no history in AQICN | Open-Meteo historical-forecast + OpenWeather air-pollution history for backfill; same sources live (no train/serve skew); AQICN kept as live fallback |
+| No free historical weather in OpenWeather, no history in AQICN | Open-Meteo weather and air-quality history for backfill; same sources live (no train/serve skew); AQICN kept as live fallback |
 | Groq retired `llama-3.3-70b-versatile` (Aug 2026) | model list is configurable (`GROQ_MODELS`) and the chain falls through to the next model, a second provider and finally a template |
 | Data-drift PSI fired on almost every check | hourly weather is autocorrelated, so one week never matches a broad reference; the threshold is now calibrated on historical weeks of the same season (the textbook 0.25 cut-off is only a floor) |
 | AQI was underestimated in the first hours of a series | gas-only sub-indices were used before 18 h of PM data existed; AQI is now "unknown" without a PM sub-index and falls back to Open-Meteo/AQICN |
@@ -151,6 +151,7 @@ Paste the "Agent performance" section of `docs/RESULTS.md` and comment on:
 | Ridge forecast −12 °C during a simulated smog spike (linear models extrapolate without limit) | inputs capped at the 0.1–99.9 percentile of the training data and the 24-h change capped at the training range; regression test in `tests/test_extrapolation.py` |
 | Groq also retired `llama-3.1-8b-instant` (Aug 2026), the last model in the chain | replaced by the successor Groq recommends; the chain stays configurable |
 | Hopsworks free sign-up asked for a payment method or failed to initialise (reported by several interns) | second backend with the same interface on a private Hugging Face dataset repo; switch with `STORE_BACKEND`, move the data with `copy-store` |
+| Pollutant history came from Open-Meteo (99.6 % of hours) because the OpenWeather history request failed, while live values came from OpenWeather | Open-Meteo is now the first choice for pollutants in both training and live use; OpenWeather is the fallback, and one failed month no longer discards the rest |
 | Skipped/late GitHub Actions runs left holes and missing targets | hourly job re-fetches 72 h and rewrites the last 7 days (self-healing); concurrency group prevents overlaps |
 | Hopsworks fixes a feature group's schema at the first insert | every write goes through `enforce_schema` (stable dtypes, NaN-safe ints, UTC timestamps, fixed column order) |
 | LLM could invent figures in the report | validator compares every number in the report with the fact sheet; template fallback |

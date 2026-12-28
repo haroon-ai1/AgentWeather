@@ -28,6 +28,7 @@ env:
   HF_REPO: ${{ vars.HF_REPO }}
   HOPSWORKS_API_KEY: ${{ secrets.HOPSWORKS_API_KEY }}
   HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
+  HOPSWORKS_HOST: ${{ vars.HOPSWORKS_HOST || 'eu-west.cloud.hopsworks.ai' }}
   OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
   AQICN_TOKEN: ${{ secrets.AQICN_TOKEN }}
   GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
