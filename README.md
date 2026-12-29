@@ -142,7 +142,8 @@ the current champion **on the same validation window** by at least 0.5 % RMSE (`
   hazard and audience is kept; alerts are *new* only when not active in the previous run. An LLM rewrites new
   alerts in plain language, validated as JSON; the rule template is the fallback, so an LLM can never hide or
   invent a hazard.
-* **Weather Report Agent** — once a day (first run after 07:00 local) and after any new alert. The LLM writes
+* **Weather Report Agent** — once a day (first run after 07:00 local) and after any new alert. Every report is published in English and
+  Urdu (LLM translation with checked numbers, fixed Urdu template as fallback). The LLM writes
   from a fact sheet; the validator rejects reports with figures not in the fact sheet. Template fallback.
 * **Drift Agent** — every 6 h. **Data drift:** PSI of the last 7 days vs the training data of the same season,
   with the threshold calibrated on historical weeks (hourly weather is autocorrelated, so a fixed 0.25 would
@@ -155,7 +156,7 @@ the current champion **on the same validation window** by at least 0.5 % RMSE (`
 
 ## Ask AgentWeather (dashboard assistant)
 
-Ready-made questions are answered by fixed rules. Typed questions go to the same LLM chain with the last 12 measured and
+The robot button opens a chat in English or Urdu. Ready-made questions are answered by fixed rules. Typed questions go to the same LLM chain with the last 12 measured and
 next 24 forecast hours as the only source; answers with a figure that is not in that table are rejected and the rules
 answer instead. Every call is logged in `aw_agent_calls` / `aw_failed_calls`. Limits: 10 typed questions per visit, 40 per
 hour for all visitors. It is an extra on top of the four LangGraph agents, not one of them. Code: `assistant.py`.

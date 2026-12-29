@@ -10,8 +10,9 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } } };
 const send = (type, data) => window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, '*');
 
-let D = null, S = { v: 0, m: 0, on: false, tip: -1, eda: 'aqi', acc: 'aqi', score: 'rmse', shap: 0, rep: 0, q: '', wait: false, ans: null };
-let X = { presets: {}, canType: false }, sLo = null, sHi = null;
+function store0(k) { try { return localStorage.getItem(k); } catch { return null; } }
+let D = null, S = { v: 0, m: 0, on: false, tip: -1, eda: 'aqi', acc: 'aqi', score: 'rmse', shap: 0, rep: 0, wait: false, l: store0('aw-lang') === 'ur' ? 'ur' : 'en' };
+let X = { presets: { en: {}, ur: {} }, canType: false }, sLo = null, sHi = null;
 let t = 0, tt = 0, cur = null, val = null, px = 0, py = 0, qx = 0, qy = 0, raf = 0, last = 0, force = 1, series = [], scene = '';
 const CARDS = [
   { name: 'Air quality', key: 'aqi', unit: '', side: 'AQI', span: 40 }, { name: 'Temperature', key: 't', unit: '°', span: 6 }, { name: 'Rain chance', key: 'rp', unit: '%', span: 30 },
@@ -32,7 +33,7 @@ const aqiColor = v => v > 300 ? '#d06a86' : v > 200 ? '#c38be0' : v > 150 ? '#ff
 const AQI = [[0, 50, '#7fd6a0', 'Good'], [50, 100, '#ffd966', 'Moderate'], [100, 150, '#ffab4d', 'Unhealthy for sensitive groups'], [150, 200, '#ff7a66', 'Unhealthy'], [200, 300, '#c38be0', 'Very unhealthy'], [300, 500, '#d06a86', 'Hazardous']];
 const UV = [[0, 3, '#7fd6a0', 'Low'], [3, 6, '#ffd966', 'Moderate'], [6, 8, '#ffab4d', 'High'], [8, 11, '#ff7a66', 'Very high'], [11, 16, '#c38be0', 'Extreme']];
 const zones = m => m === 0 ? AQI : m === 4 ? UV : [];
-const legend = m => zones(m).map(([a, b, c, n]) => `<span><i style="background:${c}"></i>${n} ${m ? `${a}–${b}` : b > 300 ? '301+' : `${a ? a + 1 : 0}–${b}`}</span>`).join('');
+const legend = m => zones(m).map(([a, b, c, n]) => `<span class="${series[m]?.some(v => v >= a && v <= b) ? '' : 'off'}"><i style="background:${c}"></i>${n} ${m ? `${a}–${b}` : b > 300 ? '301+' : `${a ? a + 1 : 0}–${b}`}</span>`).join('');
 const chev = '<svg class="chev" aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"></path></svg>';
 const nice = x => String(x).replace(/pm2_5/g, 'PM2.5').replace(/_/g, ' ').replace(/forced by caller/g, 'started by hand');
 const smooth = (d, lo, hi, w, h) => {
@@ -42,7 +43,7 @@ const smooth = (d, lo, hi, w, h) => {
 };
 const chart = (lines, h, label, extra = '') => `<svg role="img" aria-label="${esc(label)}" viewBox="0 0 520 ${h}" style="display:block;width:100%;height:auto;overflow:visible">${extra}${lines.map(([d, c]) => `<path class="draw" pathLength="1" d="${d}" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>`).join('')}</svg>`;
 const ends = (a, b, mid = '') => `<p class="mut" style="display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-top:8px"><span>${esc(a)}</span><span style="color:#ffcf8a">${esc(mid)}</span><span>${esc(b)}</span></p>`;
-const bars = (d, label, color) => { const ok = d.filter(v => v != null), lo = Math.min(0, ...ok), top = Math.max(...ok) - lo || 1; return `<div class="bars">${d.map((v, i) => `<div title="${v == null ? 'no data' : esc(+v.toFixed(2))}"><i style="height:${v == null ? 0 : Math.max(2, Math.round((v - lo) / top * 160))}px;background:${color(v)}"></i><span>${esc(label(i))}</span></div>`).join('')}</div>`; };
+const bars = (d, label, color) => { const ok = d.filter(v => v != null), lo = Math.min(0, ...ok), top = Math.max(...ok) - lo || 1; return `<div class="bars">${d.map((v, i) => `<div title="${v == null ? 'no data' : esc(+v.toFixed(2))}"><i style="height:calc(var(--bh,160px)*${v == null ? 0 : Math.max(.012, (v - lo) / top).toFixed(4)});background:${color(v)}"></i><span>${esc(label(i))}</span></div>`).join('')}</div>`; };
 const hbars = (rows, signed) => { const mx = Math.max(...rows.map(r => Math.abs(r[1])), 1e-9), f = v => { const a = Math.abs(v); return (signed && v > 0 ? '+' : '') + v.toFixed(a >= 10 ? 1 : a >= .1 ? 2 : 3); }; return rows.map(([n, v]) => `<div class="hb feat"><span>${esc(nice(n))}</span><i style="width:${Math.abs(v) / mx * 100}%;background:${v >= 0 ? '#ffb84d' : '#7cc4ff'}"></i><span>${f(v)}</span></div>`).join(''); };
 
 /* ---------- views ---------- */
@@ -55,33 +56,31 @@ function headline() {
   return 'No unhealthy air expected in the next 24 hours';
 }
 const tip = (n, text, style, final) => `<div class="tip" role="dialog" aria-label="Tip ${n} of 3" data-tip="${n - 1}" hidden style="${style}">${text}<div>${final ? '<span></span>' : '<button type="button" data-act="skip">Skip</button>'}<span>${n} of 3</span><button type="button" class="next" data-act="${final ? 'skip' : 'next'}">${final ? 'Got it' : 'Next'}</button></div></div>`;
+const small = () => root.clientWidth < 761; let wasSmall = null;
 function alertsPanel() {
   if (!D.alerts.length) return '<p class="mut" style="padding-top:6px">No active alerts.</p>';
   const groups = new Map(); D.alerts.forEach(a => { const k = a.title + a.level; groups.has(k) ? groups.get(k).push(a) : groups.set(k, [a]); });
   return [...groups.values()].map(g => { const [name, , c] = lev(g[0].level); return `<div class="ag1" style="--c:${c}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:10px"><strong>${esc(g[0].title)}</strong><span class="lvl">${esc(name)}</span></div><p class="mut" style="font-size:15px">Until ${esc(g[0].until)}. Tap a group for advice.</p>${g.map(a => `<details><summary><span>${esc(a.audience)}${a.until === g[0].until ? '' : `, until ${esc(a.until)}`}</span>${chev}</summary><p class="mut">${esc(a.message)}</p></details>`).join('')}</div>`; }).join('');
 }
-function askPanel() {
-  return `<section class="panel ask" id="ask"><div class="row"><h2><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#ffc46b" style="vertical-align:-3px;margin-right:8px"><path d="M12 2l2.200 6.300L20.500 10.500l-6.300 2.200L12 19l-2.200-6.300L3.500 10.500l6.300-2.200zM19 16l.9 2.100L22 19l-2.100.9L19 22l-.9-2.100L16 19l2.100-.9z"></path></svg>Ask about ${esc(D.city)}’s weather</h2><span class="mut" style="font-size:14px">Answers come only from this forecast</span></div>
-<div class="asks">${Object.entries(X.presets).map(([k, q]) => `<button type="button" data-ask="${esc(k)}">${esc(q)}</button>`).join('')}</div>
-${X.canType ? `<form id="askform"><label class="sr" for="q">Your question</label><input id="q" maxlength="200" autocomplete="off" placeholder="Or type your own question" value="${esc(S.q)}"><button type="submit" class="play" style="padding:0 20px!important">Ask</button></form>` : ''}<div id="ans" aria-live="polite">${answerHtml()}</div></section>`;
-}
-const answerHtml = () => S.wait ? '<p class="dots" aria-label="Thinking"><i></i><i></i><i></i></p>' : S.ans ? `<p class="reply">${esc(S.ans.text)}</p><p class="mut" style="font-size:13px;margin-top:6px">${S.ans.by === 'AI' ? 'Written by AI from the forecast above and checked against its numbers.' : 'Worked out from the forecast by fixed rules.'}</p>` : '';
 function now() {
   if (!D.hours.length) return title('No forecast yet', 'The Forecast Agent writes one every hour, after new data arrives. Check the Hourly workflow in GitHub Actions if this stays empty.');
   const n = D.all.length, k = D.nowI, marks = [...Array(n).keys()].filter(i => (i - k) % 3 === 0 && i < n - 1), cut = k ? k / (n - 1) * 100 : 0, f = D.hours[0];
   return `<div class="hero"><div class="lead0"><p style="font-size:17px"><span data-when></span> <span class="tag" data-kind></span></p><div class="big"><span data-big></span><span style="font-size:.4em;padding-top:.2em;letter-spacing:0">°C</span></div><h1 data-cond style="font-size:32px;margin-top:6px"></h1><p class="mut" style="font-size:18px;margin-top:6px;max-width:250px">${esc(headline())}</p></div>
-<section class="panel lift al"><h2 style="margin-bottom:4px">${(c => c > 1 ? `${c} alerts` : c ? '1 alert' : 'Alerts')(new Set(D.alerts.map(a => a.title + a.level)).size)}</h2><div class="alist">${alertsPanel()}</div></section></div>
+<details class="panel lift al" ${small() ? '' : 'open'}><summary><h2>${(c => c > 1 ? `${c} alerts` : c ? '1 alert' : 'Alerts')(new Set(D.alerts.map(a => a.title + a.level)).size)}</h2><span class="sum">${D.alerts.length ? `<i style="background:${lev(D.alerts[0].level)[2]}"></i>${esc(D.alerts[0].title)}` : 'None active'}</span>${chev}</summary><div class="alist">${alertsPanel()}</div></details></div>
 <section style="padding-bottom:30px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;position:relative"><h2 data-mname></h2><div style="display:flex;gap:8px;flex:none"><button type="button" class="play" data-act="play"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2l10 6-10 6z"></path></svg><span>Play</span></button><button type="button" class="help" data-act="help" aria-label="Show the tips again">?</button></div>${tip(2, 'Or press Play and watch the whole day pass, from now to tomorrow.', 'right:0;bottom:58px;--ax:150px')}</div>
 <div class="legend" data-legend></div>
 <div class="tl"><svg aria-hidden="true" viewBox="0 0 1000 150" preserveAspectRatio="none"><defs><linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"></stop><stop offset="1" stop-color="#fff" stop-opacity="0"></stop></linearGradient><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="150"></linearGradient><clipPath id="cp"><rect x="0" y="-10" width="${cut * 10}" height="170"></rect></clipPath><clipPath id="cf"><rect x="${cut * 10}" y="-10" width="1100" height="170"></rect></clipPath></defs><g data-bands></g><path data-area fill="url(#cg)" clip-path="url(#cf)"></path><path data-line="p" clip-path="url(#cp)" fill="none" stroke="#c3cedd" stroke-width="2" stroke-dasharray="5 5" vector-effect="non-scaling-stroke"></path><path data-line="f" clip-path="url(#cf)" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path></svg>${k ? `<div class="nowline" style="left:${cut}%"></div><span class="side l" style="right:${100 - cut}%">Measured</span><span class="side" style="left:${cut}%">Forecast</span>` : ''}${marks.map((i, a) => `<span class="lab${a % 2 ? ' skip' : ''}" data-l="${i}"></span>`).join('')}${marks.map((i, a) => `<span class="hr${a % 2 ? ' skip' : ''}" style="left:${i / (n - 1) * 100}%">${String(D.all[i].h).padStart(2, '0')}:00</span>`).join('')}<div class="stem"></div><input type="range" min="0" max="${n - 1}" step="1" aria-label="Hour to show"><div class="dot"></div><div class="bub" aria-hidden="true"><b></b><span></span></div>${tip(1, 'Drag the orange dot to look back at the last hours or ahead to tomorrow.', 'top:-78px;--ax:8px')}</div></section>
-<div style="position:relative"><div class="cards">${CARDS.map((c, i) => `<button type="button" data-m="${i}"><span class="cn">${c.name}</span><span class="cv"><b data-v="${i}"></b>${c.side ? `<small>${c.side}</small>` : ''}</span>${SVG[i]}<span class="mut" data-n="${i}"></span></button>`).join('')}</div>${tip(3, 'Tap any card to see that measure on the line above.', 'left:0;bottom:calc(100% + 14px);--ax:60px', 1)}</div>
-${askPanel()}
+<div style="position:relative"><div class="cards">${CARDS.map((c, i) => `<button type="button" data-m="${i}"><span class="cn">${c.name}</span><span class="cv"><b data-v="${i}"></b>${c.side ? `<small>${c.side}</small>` : ''}</span>${SVG[i]}<span class="mut" data-n="${i}"></span></button>`).join('')}</div>${tip(3, 'Tap any card to see it on the line above.', 'left:0;bottom:calc(100% + 14px);--ax:60px', 1)}</div>
 <details class="more panel"><summary><span><strong>All 24 hours in a table</strong><span class="mut peek">${D.hours.slice(0, 3).map(h => `${h.short.slice(-5)}: ${h.t == null ? '–' : Math.round(h.t) + '°'}, AQI ${h.aqi ?? '–'}`).join('  ·  ')}</span></span>${chev}</summary>${table(['Time', 'AQI', 'Category', 'Temp °C', 'Rain mm', 'Rain %', 'Humidity %', 'UV', 'Wind'], D.hours.map(h => [esc(h.short), h.aqi == null ? '–' : `<span class="aq" style="--c:${aqiColor(h.aqi)}">${h.aqi}</span>`, ...[h.cat, h.t, h.mm, h.rp, h.hu, h.uv, `${h.ws ?? '–'} km/h ${h.from}`].map(x => esc(x ?? '–'))]), 'wide')}<p class="mut" style="font-size:14px;margin:12px 0">Models in use: ${esc(Object.entries(D.models_used).map(([a, b]) => `${a}: ${b}`).join(', '))}</p></details>`;
 }
 function report() {
   if (!D.reports.length) return title('No weather report yet', 'The Weather Report Agent writes one every morning and after each new alert.');
   const i = Math.min(S.rep, D.reports.length - 1), r = D.reports[i];
-  return `<div class="panel" style="padding:34px clamp(20px,4cqw,48px)"><div class="in stack" style="max-width:740px;font-size:20px;line-height:1.6;gap:14px"><h1>${esc(r.headline)}</h1><p class="mut" style="font-size:16px">${esc(r.time)}. ${r.llm ? `Written by ${esc(r.model)}` : 'Written from the built-in template, because the LLM was not available'}. Reason: ${esc(nice(r.trigger))}.</p>${r.body.map(p => `<p>${esc(p)}</p>`).join('')}</div></div>`
+  const ur = S.l === 'ur', has = r.bodyUr.length, by = ur ? (r.llmUr ? 'اردو ترجمہ: مصنوعی ذہانت' : 'خودکار اردو خلاصہ') : r.llm ? `Written by ${esc(r.model)}` : 'Written from the built-in template, because the LLM was not available';
+  const body = !ur ? `<div class="in stack art"><h1>${esc(r.headline)}</h1><p class="mut by">${esc(r.time)}. ${by}. Reason: ${esc(nice(r.trigger))}.</p>${r.body.map(p => `<p>${esc(p)}</p>`).join('')}</div>`
+    : has ? `<div class="in stack art ur" lang="ur" dir="rtl"><h1>${esc(r.headlineUr)}</h1><p class="mut by">${by}، <bdi dir="ltr">${esc(r.time)}</bdi></p>${r.bodyUr.map(p => `<p>${esc(p)}</p>`).join('')}</div>`
+    : '<div class="stack art"><p class="ur" lang="ur" dir="rtl">اس رپورٹ کا اردو ترجمہ موجود نہیں۔ اگلی رپورٹ اردو میں بھی شائع ہو گی۔</p><p class="mut">This report was written before Urdu was added. The next one will have both.</p></div>';
+  return `<div class="panel paper">${seg('l', [['en', 'English'], ['ur', 'اردو']], S.l)}${body}</div>`
     + panel('All reports', table(['Headline', 'Time', 'Reason', 'Written by', ''], D.reports.map((x, j) => [esc(x.headline), esc(x.time), esc(nice(x.trigger)), x.llm ? 'LLM' : chip('Template', 'warn'), j === i ? 'Showing' : `<button type="button" data-set="rep" data-val="${j}" style="min-height:44px;text-decoration:underline">Read</button>`]), 'wide'));
 }
 function agents() {
@@ -134,7 +133,7 @@ function draw(animate = true) {
   const late = D.ageHours > 3 ? `<p class="banner">The newest data is ${Math.round(D.ageHours)} hours old. The hourly job may have stopped.</p>` : '', demo = D.demo ? '<p class="banner">Demo mode: these numbers are simulated, not real measurements.</p>' : '';
   const bad = D.unreadable?.length ? `<p class="banner">Some data could not be read just now: ${esc(D.unreadable.join(', '))}. Those sections may look empty.</p>` : '';
   const keep = scroller.scrollTop;
-  view.innerHTML = `<div class="top"><span style="font-size:17px;font-weight:500">${esc(D.city)}</span><span class="row" style="gap:6px 14px"><span class="mut" style="font-size:15px">Measured ${esc(D.updated)}${D.now.aqi == null ? '' : `: AQI ${D.now.aqi}`}${D.now.temp == null ? '' : `, ${Math.round(D.now.temp)}°C`}</span>${D.hours.length ? '<button type="button" class="askbtn" data-act="ask">Ask AI</button>' : ''}</span></div>${demo}${late}${bad}<div class="stack ${animate ? 'in' : ''}">${VIEWS[S.v]()}${foot()}</div>`;
+  view.innerHTML = `<div class="top"><span style="font-size:17px;font-weight:500">${esc(D.city)}</span><span class="row" style="gap:6px 14px"><span class="mut" style="font-size:15px">Measured ${esc(D.updated)}${D.now.aqi == null ? '' : `: AQI ${D.now.aqi}`}${D.now.temp == null ? '' : `, ${Math.round(D.now.temp)}°C`}</span></span></div>${demo}${late}${bad}<div class="stack ${animate ? 'in' : ''}">${VIEWS[S.v]()}${foot()}</div>`;
   if (!animate) scroller.scrollTo(0, keep);
   sync();
 }
@@ -143,7 +142,7 @@ function sync() {
   $$('.nav button').forEach((b, i) => i === S.v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $$('[data-m]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.m === S.m));
   $$('[data-tip]').forEach(b => { b.hidden = +b.dataset.tip !== S.tip; }); $('.dot')?.classList.toggle('hint', S.tip === 0);
-  const h = $('[data-mname]'); if (h) h.textContent = D.nowI ? `${CARDS[S.m].name}: last ${D.nowI} and next 24 hours` : `${CARDS[S.m].name}, next 24 hours`;
+  const h = $('[data-mname]'); if (h) h.textContent = small() ? CARDS[S.m].name : D.nowI ? `${CARDS[S.m].name}: last ${D.nowI} and next 24 hours` : `${CARDS[S.m].name}, next 24 hours`;
   const L = $('[data-legend]'); if (L) { L.innerHTML = legend(S.m); L.hidden = !zones(S.m).length; $('[data-bands]').innerHTML = zones(S.m).map(z => `<rect x="0" width="1000" fill="${z[2]}"></rect>`).join(''); $('#lg').innerHTML = zones(S.m).slice().reverse().map(z => `<stop stop-color="${z[2]}"></stop><stop stop-color="${z[2]}"></stop>`).join(''); $('[data-line=f]').setAttribute('stroke', zones(S.m).length ? 'url(#lg)' : '#fff'); }
   const p = $('[data-act=play]'); if (p) { $('path', p).setAttribute('d', S.on ? 'M3 2h4v12H3zM9 2h4v12H9z' : 'M4 2l10 6-10 6z'); $('span', p).textContent = S.on ? 'Pause' : 'Play'; }
   const i = $('.tl input'); if (i) i.value = tt; force = 1; go();
@@ -178,8 +177,8 @@ function paint() {
   const dark = Math.max(sm(16.8, 19, h), 1 - sm(5.2, 7.2, h)), open = s === 'haze' || s === 'clear';
   $('.night').style.opacity = dark * .82;
   // Keep the cloud beside the temperature on wide screens and below the headline on phones, whatever is above it.
-  if ($('.tl')) { const top0 = root.getBoundingClientRect().top, small = W < 760, y0 = (small ? $('.hero > div').getBoundingClientRect().bottom : $('.hero').getBoundingClientRect().top - 24) - top0; $('.cw').style.top = `${y0}px`; } else $('.cw').style.top = '';
-  const oy = $('.tl') ? parseFloat($('.cw').style.top) || 70 : 70, orb = (el, p, o) => { el.style.transform = `translate(${W * (.12 + .7 * p) - 210}px,${(oy + (W < 760 ? -30 : 80)) - Math.sin(Math.PI * Math.min(1, Math.max(0, p))) * 130}px)`; el.style.opacity = open ? o * (sub ? .22 : 1) : 0; };
+  if ($('.tl')) { const top0 = root.getBoundingClientRect().top, small = W < 760, y0 = $('.hero').getBoundingClientRect().top - (small ? 2 : 24) - top0; $('.cw').style.top = `${y0}px`; } else $('.cw').style.top = '';
+  const oy = $('.tl') ? parseFloat($('.cw').style.top) || 70 : 70, orb = (el, p, o) => { el.style.transform = `translate(${W * (small() && !sub ? .5 + .36 * p : .12 + .7 * p) - 210}px,${small() ? oy - 110 - Math.sin(Math.PI * Math.min(1, Math.max(0, p))) * 46 : oy + 80 - Math.sin(Math.PI * Math.min(1, Math.max(0, p))) * 130}px) scale(${small() ? .62 : 1})`; el.style.opacity = open ? o * (sub ? .22 : 1) : 0; };
   orb($('.sun'), (h - 6.5) / 11, 1 - dark); orb($('.moon'), ((h + 6) % 24) / 12.5, dark);
   $('.cw').style.transform = `translate(${px * 34}px,${py * 18}px)`; $('.cw').style.opacity = sub ? .22 : 1; $('.hills').style.transform = `translateX(${px * -14}px) scale(1.03)`;
   const tl = $('.tl'); if (!tl) return;
@@ -201,12 +200,12 @@ function paint() {
   $$('[data-line]').forEach(e => e.setAttribute('d', d)); $('[data-area]').setAttribute('d', d + 'L1000 150L0 150Z');
   const cl = v => Math.min(150, Math.max(8, v)), stops = $$('#lg stop');
   $$('[data-bands] rect').forEach((e, j) => { const top = cl(yOf(Z[j][1])), bot = cl(yOf(Z[j][0])); e.setAttribute('y', top); e.setAttribute('height', Math.max(0, bot - top)); const g = (Z.length - 1 - j) * 2; stops[g].setAttribute('offset', Math.min(1, Math.max(0, yOf(Z[j][1]) / 150))); stops[g + 1].setAttribute('offset', Math.min(1, Math.max(0, yOf(Z[j][0]) / 150))); });
-  const v0 = at(cur, t), y = yOf(v0), dx = x * w; $('.dot').style.transform = `translate(${dx}px,${y}px)`; $('.stem').style.transform = `translateX(${dx}px)`; $('.stem').style.top = y + 'px';
+  const ky = tl.clientHeight / 150, v0 = at(cur, t), y = yOf(v0) * ky, dx = x * w; /* the drawing is 150 units high whatever its height on screen */ $('.dot').style.transform = `translate(${dx}px,${y}px)`; $('.stem').style.transform = `translateX(${dx}px)`; $('.stem').style.top = y + 'px';
   const txt = v => v == null ? '–' : (S.m === 4 ? v.toFixed(1) : zero(Math.round(v))) + CARDS[S.m].unit, bub = $('.bub'), bw = bub.offsetWidth, z = Z.find(q => H[CARDS[S.m].key] <= q[1]);
   set('.bub b', txt(H[CARDS[S.m].key])); set('.bub span', `${String(H.h).padStart(2, '0')}:00${S.m === 0 ? ', ' + H.cat.toLowerCase() : z && S.m === 4 ? ', ' + z[3].toLowerCase() : S.m === 5 ? ' km/h' : ''}`);
-  bub.style.transform = `translate(${Math.min(w - bw + 14, Math.max(-14, dx - bw / 2))}px,${y - 54}px)`;
+  bub.style.transform = `translate(${Math.min(w - bw + 14, Math.max(-14, dx - bw / 2))}px,${y - (W < 760 ? 44 : 54)}px)`;
   const T = $('.tl > .tip'); if (T && !T.hidden) T.style.left = Math.min(w - 262, Math.max(-14, dx - 14)) + 'px';
-  $$('.lab').forEach(e => { const j = +e.dataset.l, s2 = txt(D.all[j][CARDS[S.m].key]), lx = j / n1 * w; e.style.transform = `translate(${lx}px,${yOf(cur[j]) - 38}px)`; e.style.opacity = Math.abs(lx - dx) < bw / 2 + 26 ? 0 : 1; if (e.textContent !== s2) e.textContent = s2; });
+  $$('.lab').forEach(e => { const j = +e.dataset.l, s2 = txt(D.all[j][CARDS[S.m].key]), lx = j / n1 * w; e.style.transform = `translate(${lx}px,${yOf(cur[j]) * ky - (W < 760 ? 26 : 38)}px)`; e.style.opacity = Math.abs(lx - dx) < bw / 2 + 26 ? 0 : 1; if (e.textContent !== s2) e.textContent = s2; });
 }
 const drops = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), z: .4 + Math.random() * .6 })); let rl = 0, was = false;
 function rain(n) {
@@ -221,42 +220,64 @@ function rain(n) {
 
 /* ---------- input ---------- */
 function to(v) { if (v === S.v || !D) return; S.v = v; S.on = false; root.style.setProperty('--i', v); view.classList.add('out'); setTimeout(() => { draw(); scroller.scrollTo(0, 0); view.classList.remove('out'); }, calm.matches ? 0 : 190); }
-const endTips = () => { S.tip = -1; store.set('aw-tips', 'seen'); };
+const endTips = () => { S.tip = -1; store.set('aw-tips', 'seen'); if (!store.get('aw-bot')) { bot.classList.add('hello'); setTimeout(() => bot.classList.remove('hello'), 7000); } };
 root.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.go) to(+d.go);
-  else if (d.ask) ask(d.ask, X.presets[d.ask]);
-  else if (d.act === 'ask') { const f = () => { $('#ask')?.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'center' }); $('#q')?.focus({ preventScroll: true }); }; if (S.v) { to(0); setTimeout(f, 450); } else f(); }
   else if (d.m) { S.m = +d.m; sync(); }
-  else if (d.set) { S[d.set] = d.set === 'rep' ? +d.val : d.val; draw(false); if (d.set === 'rep') scroller.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); else $(`[data-set="${d.set}"][data-val="${d.val}"]`)?.focus({ preventScroll: true }); }
+  else if (d.set) { S[d.set] = d.set === 'rep' ? +d.val : d.val; if (d.set === 'l') { store.set('aw-lang', S.l); botLang(); } draw(false); if (d.set === 'rep') scroller.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); else $(`[data-set="${d.set}"][data-val="${d.val}"]`)?.focus({ preventScroll: true }); }
   else if (d.act === 'play') { if (!S.on && tt > N() - 1.1) tt = D.nowI; S.on = !S.on; if (S.tip >= 0) endTips(); sync(); }
   else if (d.act === 'help') { S.tip = 0; sync(); } else if (d.act === 'next') { S.tip++; sync(); } else if (d.act === 'skip') { endTips(); sync(); }
   else if (d.act === 'details') send('streamlit:setComponentValue', { value: { page: 'details', at: Date.now() }, dataType: 'json' });
 });
-// Questions go to Python (dashboard/app.py), which answers from the same payload.
-let askId = '', askTimer = 0;
-function ask(value, shown) {
-  if (S.wait) return; askId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; S.wait = true; S.ans = null; showAnswer();
-  send('streamlit:setComponentValue', { value: { ask: value, id: askId }, dataType: 'json' });
-  clearTimeout(askTimer); askTimer = setTimeout(() => { if (S.wait) { S.wait = false; S.ans = { text: 'That took too long. Please try again in a minute.', by: 'rules' }; showAnswer(); } }, 60000);
-}
-const showAnswer = () => { const a = $('#ans'); if (a) a.innerHTML = answerHtml(); $$('[data-ask],#askform button').forEach(b => { b.disabled = S.wait; }); };
-root.addEventListener('submit', e => { if (e.target.id !== 'askform') return; e.preventDefault(); const q = $('#q').value.trim(); if (q) ask(q); });
-root.addEventListener('input', e => { if (e.target.id === 'q') S.q = e.target.value; if (e.target.matches('.tl input')) { tt = +e.target.value; if (S.on) { S.on = false; sync(); } go(); } });
+root.addEventListener('input', e => { if (e.target.matches('.tl input')) { tt = +e.target.value; if (S.on) { S.on = false; sync(); } go(); } });
 root.addEventListener('change', e => { if (e.target.dataset.sel === 'shap') { S.shap = +e.target.value; draw(false); $('#shap')?.focus({ preventScroll: true }); } });
 root.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; qx = e.clientX / innerWidth - .5; qy = e.clientY / innerHeight - .5; go(); });
-new ResizeObserver(() => { force = 1; go(); }).observe(root);
+new ResizeObserver(() => { if (small() !== wasSmall) { wasSmall = small(); const a = $('.al'); if (a) a.open = !wasSmall; if (D && !D.empty) sync(); } force = 1; go(); }).observe(root);
+
+/* ---------- robot assistant ---------- */
+// Questions go to Python (dashboard/app.py), which answers from the same payload.
+const bot = document.getElementById('bot'), chat = bot.querySelector('.chat'), log = bot.querySelector('.log'), T = {
+  en: { hi: c => `Hi! I answer questions about ${c}’s weather and air, using only the forecast on this page.`, ph: 'Type a question', send: 'Send', ai: 'AI, checked against the forecast numbers', rules: 'From the forecast, by fixed rules', slow: 'That took too long. Please try again in a minute.', none: 'There is no forecast yet, so I cannot answer. Please come back after the first run.', sub: 'Weather assistant' },
+  ur: { hi: () => 'السلام علیکم! میں اسی صفحے کی پیش گوئی سے موسم اور ہوا کے بارے میں سوالوں کے جواب دیتا ہوں۔', ph: 'اپنا سوال لکھیں', send: 'بھیجیں', ai: 'مصنوعی ذہانت، پیش گوئی کے اعداد سے جانچا گیا', rules: 'پیش گوئی سے خودکار جواب', slow: 'جواب میں بہت دیر ہو گئی۔ براہِ کرم ایک منٹ بعد دوبارہ کوشش کریں۔', none: 'ابھی پیش گوئی موجود نہیں، اس لیے جواب نہیں دے سکتا۔', sub: 'موسم کا معاون' } };
+let askId = '', askTimer = 0;
+const isUr = x => /[\u0600-\u06ff]/.test(x);
+function say(text, who, note = '') {
+  const m = document.createElement('div'); m.className = 'msg ' + who; const p = document.createElement('p'); p.textContent = text; if (isUr(text)) { m.classList.add('ur'); m.dir = 'rtl'; m.lang = 'ur'; } m.append(p);
+  if (note) { const n = document.createElement('small'); n.textContent = note; m.append(n); } log.append(m); log.scrollTop = log.scrollHeight; return m;
+}
+function botLang() {
+  const t = T[S.l], ur = S.l === 'ur'; bot.querySelector('.sub').textContent = t.sub; bot.querySelector('.sub').classList.toggle('ur', ur);
+  bot.querySelectorAll('[data-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === S.l));
+  const q = bot.querySelector('input'); q.placeholder = t.ph; q.dir = ur ? 'rtl' : 'auto'; q.classList.toggle('ur', ur); bot.querySelector('form').hidden = !X.canType;
+  const c = bot.querySelector('.chips'); c.dir = ur ? 'rtl' : 'ltr'; c.classList.toggle('ur', ur); c.replaceChildren(...Object.entries(X.presets[S.l] || {}).map(([k, v]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = v; b.onclick = () => ask(k, v); return b; }));
+  if (!log.querySelector('.me')) { log.replaceChildren(); say(t.hi(D?.city || 'Islamabad'), 'it'); }
+}
+function ask(value, shown) {
+  if (S.wait || !D) return; say(shown, 'me'); if (D.empty || !D.hours.length) return say(T[S.l].none, 'it');
+  askId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; S.wait = true; bot.classList.add('busy'); const w = document.createElement('div'); w.className = 'msg it wait'; w.innerHTML = '<span class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>'; log.append(w); log.scrollTop = log.scrollHeight;
+  send('streamlit:setComponentValue', { value: { ask: value, id: askId, lang: S.l }, dataType: 'json' });
+  clearTimeout(askTimer); askTimer = setTimeout(() => { if (S.wait) botReply({ text: T[S.l].slow, by: '' }); }, 60000);
+}
+function botReply(a) { S.wait = false; bot.classList.remove('busy'); log.querySelector('.wait')?.remove(); const t = T[a.lang === 'ur' ? 'ur' : 'en']; const m = say(a.text, 'it', a.by === 'AI' ? t.ai : a.by === 'rules' ? t.rules : ''); log.scrollTop = Math.max(0, m.offsetTop - 60); }
+function openBot(on) { bot.classList.toggle('open', on); chat.inert = !on; const b = bot.querySelector('.robot'); b.setAttribute('aria-expanded', on); b.setAttribute('aria-label', on ? 'Close the assistant' : 'Ask the weather assistant'); bot.classList.remove('hello'); store.set('aw-bot', 'seen'); if (on && matchMedia('(hover:hover)').matches && X.canType) bot.querySelector('input').focus({ preventScroll: true }); }
+function botReady() { bot.hidden = false; botLang(); if (!store.get('aw-bot') && S.tip < 0) setTimeout(() => { if (!bot.classList.contains('open')) bot.classList.add('hello'); setTimeout(() => bot.classList.remove('hello'), 7000); }, 1500); }
+bot.querySelector('.robot').onclick = () => openBot(!bot.classList.contains('open'));
+bot.querySelector('.shut').onclick = () => { openBot(false); bot.querySelector('.robot').focus(); };
+bot.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { S.l = b.dataset.lang; store.set('aw-lang', S.l); botLang(); if (S.v === 1) draw(false); }; });
+bot.querySelector('form').onsubmit = e => { e.preventDefault(); const q = bot.querySelector('input'), v = q.value.trim(); if (v && !S.wait) { ask(v, v); q.value = ''; } };
+bot.addEventListener('keydown', e => { if (e.key === 'Escape') bot.querySelector('.shut').click(); });
 
 /* ---------- Streamlit ---------- */
 let seen = '';
 addEventListener('message', e => {
   if (e.source !== window.parent || e.data?.type !== 'streamlit:render') return;
-  const A = e.data.args || {}, p = A.payload; if (!p) return; const had = X.canType; X = { presets: A.presets || {}, canType: !!A.canType };
-  if (A.answer && A.answer.id === askId && S.wait) { S.wait = false; S.ans = A.answer; clearTimeout(askTimer); showAnswer(); }
-  const s = JSON.stringify(p); if (s === seen && had === X.canType) return;
+  const A = e.data.args || {}, p = A.payload; if (!p) return; const had = X.canType; X = { presets: A.presets || { en: {}, ur: {} }, canType: !!A.canType };
+  if (A.answer && A.answer.id === askId && S.wait) { clearTimeout(askTimer); botReply(A.answer); }
+  if (had !== X.canType && D) botLang(); const s = JSON.stringify(p); if (s === seen) return;
   const first = !D; seen = s; D = p;
   if (!D.empty) { D.all = [...(D.past || []), ...D.hours]; D.nowI = D.hours.length ? (D.past || []).length : 0; series = CARDS.map(c => fill(D.all.map(h => h[c.key]))); if (first) { tt = D.nowI; t = tt; } tt = Math.min(tt, Math.max(0, N() - 1)); t = Math.min(t, tt); val = cur = null; sLo = null; if (first && N() && !store.get('aw-tips')) S.tip = 0; }
-  draw(first);
+  draw(first); if (first) botReady();
 });
 send('streamlit:componentReady', { apiVersion: 1 });
 send('streamlit:setFrameHeight', { height: innerHeight || 800 });

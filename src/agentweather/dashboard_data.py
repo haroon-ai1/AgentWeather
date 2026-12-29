@@ -165,6 +165,8 @@ def _reports(reports: pd.DataFrame, when) -> list[dict]:
             "headline": r["headline"], "body": [p.strip() for p in str(r["body"]).split("\n") if p.strip()],
             "time": when(r["created_at"]), "trigger": str(r["trigger"]),
             "llm": bool(r["text_source"] == "llm"), "model": r["model"],
+            "headlineUr": r.get("headline_ur") or "", "llmUr": bool(r.get("source_ur") == "llm"),
+            "bodyUr": [p.strip() for p in str(r.get("body_ur") or "").split("\n") if p.strip()],
         })
     return out
 

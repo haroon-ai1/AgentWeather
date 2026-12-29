@@ -118,15 +118,17 @@ def payload() -> dict:
     return data
 
 
-def reply(question: str, data: dict) -> dict:
+def reply(question: str, data: dict, lang: str) -> dict:
     if question in assistant.PRESETS:
-        return assistant.answer(question, data)
+        return assistant.answer(question, data, lang=lang)
     settings = replace(get_settings(), llm_timeout_s=15.0, llm_max_retries=0)
     llm = LLMClient(settings, new_id("ask"))
     st.session_state["asked"] = st.session_state.get("asked", 0) + 1
     if st.session_state["asked"] > MAX_QUESTIONS_PER_VISIT or not shared().may_ask():
-        return {"text": "That is a lot of questions for now. The ready-made questions above still work.", "by": "rules"}
-    out = assistant.answer(question, data, llm)
+        text = ("ابھی کے لیے سوالات کی حد پوری ہو گئی ہے۔ تیار سوالات اب بھی کام کرتے ہیں۔" if lang == "ur"
+                else "That is a lot of questions for now. The ready-made questions still work.")
+        return {"text": text, "by": "rules", "lang": lang}
+    out = assistant.answer(question, data, llm, lang)
     if llm.calls:
         threading.Thread(target=shared().log_calls, args=(llm,), daemon=True).start()
     return out
@@ -144,7 +146,7 @@ event = event if isinstance(event, dict) else {}
 if event.get("page") == "details":
     st.switch_page("pages/1_Technical_details.py")
 if event.get("ask") and event.get("id") != st.session_state.get("answer", {}).get("id") and not data["empty"]:
-    st.session_state["answer"] = {"id": event.get("id"), **reply(str(event["ask"]), data)}
+    st.session_state["answer"] = {"id": event.get("id"), **reply(str(event["ask"]), data, "ur" if event.get("lang") == "ur" else "en")}
 
 can_type = bool(get_settings().groq_api_key)
-interface(payload=data, presets=assistant.PRESETS, canType=can_type, answer=st.session_state.get("answer"), key="ui", default=None)
+interface(payload=data, presets={"en": assistant.PRESETS, "ur": assistant.PRESETS_UR}, canType=can_type, answer=st.session_state.get("answer"), key="ui", default=None)

@@ -40,7 +40,7 @@ def test_presets_use_the_forecast(payload):
 def test_llm_answer_is_used_and_logged(settings, payload):
     client = llm(settings, "The AQI is **180** at 04:00, so keep it short and wear a mask.")
     out = assistant.answer("Can I walk my dog?", payload, client)
-    assert out == {"text": "The AQI is 180 at 04:00, so keep it short and wear a mask.", "by": "AI"}
+    assert out == {"text": "The AQI is 180 at 04:00, so keep it short and wear a mask.", "by": "AI", "lang": "en"}
     assert client.calls[0]["agent"] == "assistant" and client.calls[0]["status"] == "success"
 
 
@@ -55,3 +55,14 @@ def test_llm_outage_and_no_forecast(settings, payload):
     assert assistant.answer("will it rain", payload, llm(settings, "", status=500))["text"].startswith("Rain is unlikely")
     empty = payload | {"hours": [], "past": []}
     assert "no forecast yet" in assistant.answer("outside", empty)["text"]
+
+
+def test_urdu_answers(settings, payload):
+    for key in assistant.PRESETS:
+        out = assistant.answer(key, payload, lang="ur")
+        assert out["lang"] == "ur" and "None" not in out["text"]
+    # an Urdu question gets an Urdu answer even when the switch is on English and the LLM is down
+    out = assistant.answer("کیا آج بارش ہو گی؟", payload, llm(settings, "", status=500))
+    assert out["lang"] == "ur" and "بارش" in out["text"]
+    out = assistant.answer("ہوا کیسی ہے؟", payload, llm(settings, "ابھی اے کیو آئی ۱۸۰ ہے، ماسک پہنیں۔"))
+    assert out["by"] == "AI" and "180" in out["text"]

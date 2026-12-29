@@ -15,6 +15,7 @@ import re
 import numpy as np
 import pandas as pd
 
+from .. import urdu
 from ..aqi import aqi_category
 from ..utils import as_utc, new_id
 from .rules import AUDIENCE_LABEL, prevailing_direction
@@ -30,6 +31,12 @@ SYSTEM = (
     "Lead with the most important story (any alerts), then temperature, air quality, rain, humidity, UV and wind. "
     "Use only the numbers in the fact sheet, rounded as given; never invent figures, places or sources. "
     "Write local times like 14:00. Plain text only."
+)
+
+SYSTEM_URDU = (
+    "You translate a city newspaper's forecast article into natural, simple Urdu (Urdu script) for readers in Pakistan. "
+    "Format: first line is the headline, then the paragraphs. Keep every fact, number and time exactly as in the English text. "
+    "Write all digits as 0-9 and times like 14:00. Write AQI as اے کیو آئی. Add nothing and leave nothing out. Plain text only."
 )
 
 
@@ -158,6 +165,42 @@ def split_report(text: str) -> tuple[str, str]:
     return headline, body
 
 
+def make_urdu_validator(english: str, facts: dict):
+    allowed = _numbers(english) | _numbers(str(facts))
+    allowed |= {str(int(round(float(n)))) for n in list(allowed)} | {str(i) for i in range(0, 25)} | {"95"}
+
+    def validate(text: str) -> str | None:
+        text = urdu.plain_digits(text).strip()
+        if len([ln for ln in text.splitlines() if ln.strip()]) < 2:
+            return "missing headline or body"
+        if not urdu.is_urdu(text):
+            return "not written in Urdu"
+        if len(text.split()) < 0.5 * len(english.split()) or text[-1] not in "۔.!؟":
+            return "translation looks cut off"
+        unknown = {n for n in _numbers(text) if n not in allowed}
+        return f"numbers not in the English report: {sorted(unknown)[:5]}" if len(unknown) > 1 else None
+
+    return validate
+
+
+def urdu_report(ctx: RunContext, headline: str, body: str, facts: dict) -> tuple[str, str, str]:
+    """Urdu version of the published report: LLM translation, or the fixed Urdu template when that fails."""
+    if ctx.llm.enabled:
+        import json
+
+        english = f"{headline}\n\n{body}"
+        user = f"English article:\n{english}\n\nFact sheet for checking (JSON):\n{json.dumps(facts, ensure_ascii=False)}"
+        try:
+            result = ctx.llm.complete(AGENT, SYSTEM_URDU, user, validator=make_urdu_validator(english, facts), max_tokens=3000, temperature=0.2)
+            if result.ok:
+                head, text = split_report(urdu.plain_digits(result.text))
+                if head and text:
+                    return head, text, "llm"
+        except Exception as exc:  # noqa: BLE001 - the English report must be published in any case
+            log.warning("Urdu report failed: %s", exc)
+    return *urdu.template_report(facts), "template"
+
+
 def report_node(state: AgentState, ctx: RunContext) -> dict:
     decisions: list[dict] = []
     fc = state.get("forecast")
@@ -191,6 +234,9 @@ def report_node(state: AgentState, ctx: RunContext) -> dict:
     if not headline or not body:
         headline, body = template_report(facts)
 
+    headline_ur, body_ur, source_ur = urdu_report(ctx, headline, body, facts)
+    decisions.append(decision(ctx, AGENT, f"Urdu version written by {'LLM' if source_ur == 'llm' else 'template'}", "every report is published in English and Urdu"))
+
     report = {
         "report_id": new_id("report"),
         "run_id": ctx.run_id,
@@ -200,6 +246,9 @@ def report_node(state: AgentState, ctx: RunContext) -> dict:
         "body": body,
         "text_source": text_source,
         "model": model,
+        "headline_ur": headline_ur,
+        "body_ur": body_ur,
+        "source_ur": source_ur,
     }
     ctx.store.insert("weather_reports", pd.DataFrame([report]))
     return {"report": report, "decisions": decisions}

@@ -135,6 +135,9 @@ FEATURE_GROUPS: dict[str, FGSpec] = {
             body=STRING,
             text_source=STRING,
             model=STRING,
+            headline_ur=STRING,
+            body_ur=STRING,
+            source_ur=STRING,
         ),
     ),
     "agent_calls": FGSpec(

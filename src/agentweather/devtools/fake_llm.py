@@ -49,6 +49,10 @@ class SimulatedLLM:
             return self._ok("I'm sorry, I can't help with that.", user)
         if r < self.failure_rate:
             return FakeResponse(500, {"error": {"message": "internal server error"}})
+        if "into natural, simple Urdu" in system:
+            from ..urdu import template_report
+
+            return self._ok("\n\n".join(template_report(_json.loads(user.split("(JSON):\n", 1)[1]))), user)
         if "weather reporter" in system:
             return self._ok(self._report(user), user)
         if "weather alerts" in system:
