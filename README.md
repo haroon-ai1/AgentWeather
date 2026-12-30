@@ -4,7 +4,7 @@
 [![Hourly](https://github.com/haroon-ai1/AgentWeather/actions/workflows/hourly.yml/badge.svg)](https://github.com/haroon-ai1/AgentWeather/actions/workflows/hourly.yml)
 [![Training](https://github.com/haroon-ai1/AgentWeather/actions/workflows/train.yml/badge.svg)](https://github.com/haroon-ai1/AgentWeather/actions/workflows/train.yml)
 
-**Live dashboard:** `https://<your-app>.streamlit.app` · **Report:** [`docs/REPORT.md`](docs/REPORT.md) · **City:** Islamabad (configurable)
+**Live dashboard:** https://agentweather-islamabad1.streamlit.app · **Report:** [`docs/REPORT.md`](docs/REPORT.md) · **City:** Islamabad (configurable)
 
 AgentWeather forecasts six weather and air-quality metrics for the next 24 hours, every hour, on a fully
 managed serverless stack:
@@ -21,8 +21,13 @@ managed serverless stack:
 An end-to-end ML pipeline (automated ingestion, feature engineering, backfill, training, model registry) feeds
 a **LangGraph** agent layer with four agents — **Forecast**, **Alert**, **Weather Report** and **Drift** — that
 produce forecasts, write public alerts and a news-style report, and watch for data and model drift. Every agent
-decision, every LLM call and every drift check is logged in the **Hopsworks Feature Store** and shown on a
+decision, every LLM call and every drift check is logged in the **Feature Store** and shown on a
 **Streamlit** dashboard. **GitHub Actions** runs everything on a schedule.
+
+> **Storage:** the Feature Store and Model Registry of the live system run on a private **Hugging Face** repository,
+> because the Hopsworks account could not be initialised. The mentors allowed alternatives; the issue and the reasons
+> for this choice are in [section 9 of the report](docs/REPORT.md#9-storage-why-hugging-face-instead-of-hopsworks).
+> The Hopsworks backend is still in the code and can be selected with one setting (`STORE_BACKEND`).
 
 ---
 
@@ -40,7 +45,7 @@ flowchart LR
         T[train.yml<br/>daily + on drift]
         S[setup.yml<br/>one-time backfill]
     end
-    subgraph HW[Hopsworks]
+    subgraph HW[Hugging Face private repo<br/>or Hopsworks]
         FS[(Feature Store<br/>features, raw obs,<br/>ledger, logs)]
         MR[(Model Registry<br/>champion per target)]
     end
@@ -80,7 +85,7 @@ last drift check, last retrain request), so the hourly graph remembers what it a
 | Fuse and time-align sources into one record per hour | `fusion.py` — source priority per variable, all timestamps floored to the UTC hour; secondary sources kept as separate columns |
 | Impute gaps with a documented strategy | `fusion.py` — secondary source → ≤3 h interpolation → same hour 24/48 h earlier → hour-of-day profile; method recorded per value in `<var>_imp` |
 | Time features and derived features | `features.py` — hour/day/month (+ sine/cosine), rate of change (1 h, 3 h), rolling means/std (3, 6, 24 h), 24 h lags, rain sums |
-| Store features and raw observations in Hopsworks | feature groups `aw_weather_features`, `aw_raw_observations` |
+| Store features and raw observations in a Feature Store | tables `aw_weather_features`, `aw_raw_observations`; `store/huggingface_store.py` (live) or `store/hopsworks_store.py` |
 | Run the pipeline every hour | `.github/workflows/hourly.yml` (`python -m agentweather hourly`) |
 | Backfill with the same pipeline, targets shifted 24 h, newest 24 h used only for forecasting | `pipelines/feature_pipeline.py::run_backfill` → same `build_feature_frame` → `add_targets` |
 | ≥3 model families from different families | Prophet (statistical), Ridge + Random Forest (classical ML), LSTM in PyTorch (deep learning) — `models/` |
@@ -161,7 +166,7 @@ next 24 forecast hours as the only source; answers with a figure that is not in 
 answer instead. Every call is logged in `aw_agent_calls` / `aw_failed_calls`. Limits: 10 typed questions per visit, 40 per
 hour for all visitors. It is an extra on top of the four LangGraph agents, not one of them. Code: `assistant.py`.
 
-## Feature groups (Hopsworks)
+## Feature Store tables
 
 | Feature group | Content |
 |---|---|
@@ -183,7 +188,7 @@ hour for all visitors. It is an extra on top of the four LangGraph agents, not o
 ### 1. Free accounts and keys
 | Service | What to copy |
 |---|---|
-| [Hopsworks](https://run.hopsworks.ai) (free serverless) | create a project → *Account settings → API keys* → new key; note the **project name** |
+| [Hopsworks](https://run.hopsworks.ai) (free serverless), or Hugging Face as described below | create a project → *Account settings → API keys* → new key; note the **project name** |
 | [OpenWeather](https://home.openweathermap.org/api_keys) | API key (new keys can take up to ~2 h to activate) |
 | [AQICN](https://aqicn.org/data-platform/token/) | token |
 | [Groq](https://console.groq.com/keys) | API key |
@@ -199,10 +204,10 @@ hour for all visitors. It is an extra on top of the four LangGraph agents, not o
 5. From then on **Hourly** and **Training** run on their own; **Report** refreshes `docs/eda/` and
    `docs/RESULTS.md` every Sunday (or run it by hand before submitting).
 
-### If Hopsworks does not work: the Hugging Face backup
+### Hugging Face instead of Hopsworks (used by the live system)
 
-Hopsworks is the default because the project brief requires it. If its free sign-up fails, the same tables and model
-versions can live in one private Hugging Face dataset repository (free, no card):
+Hopsworks is the default in the code because the project brief names it. The live system uses Hugging Face: the same
+tables and model versions live in one private dataset repository (free, no card):
 
 1. [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens) → new token with **write** access.
 2. GitHub *Secrets*: add `HF_TOKEN`. GitHub *Variables*: add `STORE_BACKEND` = `huggingface` and
