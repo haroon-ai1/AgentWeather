@@ -13,11 +13,33 @@ const send = (type, data) => window.parent.postMessage({ isStreamlitMessage: tru
 function store0(k) { try { return localStorage.getItem(k); } catch { return null; } }
 let D = null, S = { v: 0, m: 0, on: false, tip: -1, eda: 'aqi', acc: 'aqi', score: 'rmse', shap: 0, rep: 0, wait: false, l: store0('aw-lang') === 'ur' ? 'ur' : 'en' };
 let X = { presets: { en: {}, ur: {} }, canType: false }, sLo = null, sHi = null;
-let t = 0, tt = 0, cur = null, val = null, px = 0, py = 0, qx = 0, qy = 0, raf = 0, last = 0, force = 1, series = [], scene = '';
+let tt = 0, qx = 0, qy = 0, raf = 0, last = 0, force = 1, series = [], scene = '';
 const CARDS = [
   { name: 'Air quality', key: 'aqi', unit: '', side: 'AQI', span: 40 }, { name: 'Temperature', key: 't', unit: '°', span: 6 }, { name: 'Rain chance', key: 'rp', unit: '%', span: 30 },
   { name: 'Humidity', key: 'hu', unit: '%', span: 20 }, { name: 'UV index', key: 'uv', unit: '', span: 3 }, { name: 'Wind', key: 'ws', unit: '', side: 'km/h', span: 10 }];
 const SVG = ["<svg aria-hidden=\"true\" viewBox=\"0 0 120 58\"><path d=\"M14 52A46 46 0 0 1 106 52\" fill=\"none\" stroke=\"rgba(255,255,255,.2)\" stroke-width=\"8\" stroke-linecap=\"round\"></path><path data-arc=\"0\" d=\"M14 52A46 46 0 0 1 106 52\" pathLength=\"100\" fill=\"none\" stroke=\"#ffb84d\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-dasharray=\"0 200\"></path></svg>", "<svg aria-hidden=\"true\" viewBox=\"0 0 120 58\"><path d=\"M8 32H112\" stroke=\"rgba(255,255,255,.2)\" stroke-width=\"8\" stroke-linecap=\"round\"></path><path d=\"M8 32H112\" stroke=\"url(#tg)\" stroke-width=\"8\" stroke-linecap=\"round\" opacity=\".9\"></path><defs><linearGradient id=\"tg\" gradientUnits=\"userSpaceOnUse\" x1=\"8\" y1=\"0\" x2=\"112\" y2=\"0\"><stop offset=\"0\" stop-color=\"#7cc4ff\"></stop><stop offset=\"1\" stop-color=\"#ffb84d\"></stop></linearGradient></defs><circle data-tdot=\"1\" cx=\"8\" cy=\"32\" r=\"8\" fill=\"#fff\"></circle></svg>", "<svg aria-hidden=\"true\" viewBox=\"0 0 120 58\"><path data-drop=\"0\" d=\"M16 12c7 10 9 14 9 19a9 9 0 0 1-18 0c0-5 2-9 9-19Z\" fill=\"#8fd0ff\" opacity=\".2\"></path><path data-drop=\"1\" d=\"M38 12c7 10 9 14 9 19a9 9 0 0 1-18 0c0-5 2-9 9-19Z\" fill=\"#8fd0ff\" opacity=\".2\"></path><path data-drop=\"2\" d=\"M60 12c7 10 9 14 9 19a9 9 0 0 1-18 0c0-5 2-9 9-19Z\" fill=\"#8fd0ff\" opacity=\".2\"></path><path data-drop=\"3\" d=\"M82 12c7 10 9 14 9 19a9 9 0 0 1-18 0c0-5 2-9 9-19Z\" fill=\"#8fd0ff\" opacity=\".2\"></path><path data-drop=\"4\" d=\"M104 12c7 10 9 14 9 19a9 9 0 0 1-18 0c0-5 2-9 9-19Z\" fill=\"#8fd0ff\" opacity=\".2\"></path></svg>", "<svg aria-hidden=\"true\" viewBox=\"0 0 120 58\"><clipPath id=\"hc\"><rect x=\"4\" y=\"6\" width=\"112\" height=\"46\" rx=\"14\"></rect></clipPath><g clip-path=\"url(#hc)\"><rect x=\"4\" y=\"6\" width=\"112\" height=\"46\" fill=\"rgba(255,255,255,.14)\"></rect><path data-water=\"1\" d=\"M-60 6q15-7 30 0t30 0 30 0 30 0 30 0 30 0 30 0V80H-60Z\" fill=\"#7cc4ff\" opacity=\".85\"></path></g></svg>", "<svg aria-hidden=\"true\" viewBox=\"0 0 120 58\"><path d=\"M14 52A46 46 0 0 1 106 52\" fill=\"none\" stroke=\"rgba(255,255,255,.2)\" stroke-width=\"8\" stroke-linecap=\"round\"></path><path data-arc=\"4\" d=\"M14 52A46 46 0 0 1 106 52\" pathLength=\"100\" fill=\"none\" stroke=\"#ffb84d\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-dasharray=\"0 200\"></path></svg>", "<svg aria-hidden=\"true\" viewBox=\"0 0 120 58\"><circle cx=\"60\" cy=\"29\" r=\"25\" fill=\"none\" stroke=\"rgba(255,255,255,.3)\" stroke-width=\"1.500\" stroke-dasharray=\"2 4\"></circle><path data-arrow=\"1\" d=\"M60 10 68 44 60 38 52 44Z\" fill=\"#fff\"></path></svg>"];
+
+/* ---------- springs ---------- */
+// Same model as Apple's: “response” is how quickly it reacts (seconds), “damping” 1 = no bounce. Any spring can be sent to a
+// new target at any moment and keeps its speed, so nothing has to finish before the next touch counts.
+class Spring {
+  constructor(x, response, damping = 1) { this.x = this.to = x; this.v = 0; this.set(response, damping); }
+  set(response, damping = 1) { this.w = 2 * Math.PI / response; this.z = damping; }
+  jump(x) { this.x = this.to = x; this.v = 0; }
+  step(dt, eps) { // exact solution, so the result does not depend on the frame rate
+    if (calm.matches) { this.jump(this.to); return false; }
+    const { w, z } = this, d = this.x - this.to; if (Math.abs(d) < eps && Math.abs(this.v) < eps * 12) { this.x = this.to; this.v = 0; return false; }
+    if (z >= 1) { const e = Math.exp(-w * dt), b = this.v + w * d; this.x = this.to + (d + b * dt) * e; this.v = (this.v - w * b * dt) * e; }
+    else { const q = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * dt), c = Math.cos(q * dt), n = Math.sin(q * dt), b = (this.v + z * w * d) / q; this.x = this.to + e * (d * c + b * n); this.v = e * (this.v * c - (z * w * b + q * d) * n); }
+    return true;
+  }
+}
+const css = k => getComputedStyle(root).getPropertyValue(k).trim();
+const canSpring = CSS.supports('transition-timing-function', 'linear(0,1)');
+const EASE = { smooth: canSpring ? css('--smooth') : 'cubic-bezier(.2,.8,.2,1)', bounce: canSpring ? css('--bounce') : 'cubic-bezier(.3,1.2,.4,1)' }, MS = { smooth: 503, bounce: 515 };
+const T1 = new Spring(0, .3), PX = new Spring(0, .7), PY = new Spring(0, .7), OVER = new Spring(0, .35, .8), GROW = new Spring(1, .3, .7), RATE = new Spring(0, .5), LO = new Spring(0, .5), HI = new Spring(0, .5);
+let line = [], hold = false; // line: one spring per hour of the chart
+const buzz = () => { if (!calm.matches && navigator.userActivation?.isActive) try { navigator.vibrate?.(6); } catch { /* not allowed here */ } };
 
 /* ---------- small helpers ---------- */
 const chip = (x, c = '') => `<span class="chip ${c}">${esc(x)}</span>`;
@@ -49,7 +71,7 @@ const hbars = (rows, signed) => { const mx = Math.max(...rows.map(r => Math.abs(
 /* ---------- views ---------- */
 const foot = () => `<p class="foot"><span>Built by Muhammad Haroon, <a href="https://github.com/haroon-ai1" target="_blank" rel="noopener">github.com/haroon-ai1</a></span><span>Data: Open-Meteo, OpenWeather, AQICN</span></p>`;
 function headline() {
-  const H = D.hours, i = H.findIndex(h => h.aqi > 150);
+  const H = D.hours.slice(Math.min(D.cur || 0, D.hours.length - 1)), i = H.findIndex(h => h.aqi > 150);
   if (i === 0) { const j = H.findIndex(h => h.aqi <= 150); if (j < 0) return 'Unhealthy air for the next 24 hours'; const z = H.findLastIndex(h => h.aqi > 150); return z < j ? `Unhealthy air until ${H[j].short}` : `Unhealthy air at times until ${H[z + 1]?.short ?? 'tomorrow'}`; }
   if (i > 0) return `Air turns unhealthy around ${H[i].short}`;
   const r = H.findIndex(h => h.rp >= 50); if (r >= 0) return r ? `Rain likely from ${H[r].short}` : 'Rain likely now';
@@ -130,22 +152,45 @@ const VIEWS = [now, report, agents, driftView, models, data];
 function draw(animate = true) {
   if (!D) return;
   if (D.empty) { view.innerHTML = `<div class="stack in" style="padding-top:60px">${title('Waiting for the first data', `Run the “One-time setup” workflow in your GitHub repository’s Actions tab. It collects the history, trains the models and makes the first forecast. This page then fills itself in.`)}</div>`; bg.dataset.s = 'clear'; bg.classList.add('sub'); return; }
-  const late = D.ageHours > 3 ? `<p class="banner">The newest data is ${Math.round(D.ageHours)} hours old. The hourly job may have stopped.</p>` : '', demo = D.demo ? '<p class="banner">Demo mode: these numbers are simulated, not real measurements.</p>' : '';
+  const late = D.ageHours > 3 ? `<p class="banner">The hourly update is late. This is the forecast made ${Math.round(D.ageHours)} hours ago.</p>` : '', demo = D.demo ? '<p class="banner">Demo mode: these numbers are simulated, not real measurements.</p>' : '';
   const bad = D.unreadable?.length ? `<p class="banner">Some data could not be read just now: ${esc(D.unreadable.join(', '))}. Those sections may look empty.</p>` : '';
-  const keep = scroller.scrollTop;
+  const keep = scroller.scrollTop, before = animate ? null : snapshot();
   view.innerHTML = `<div class="top"><span style="font-size:17px;font-weight:500">${esc(D.city)}</span><span class="row" style="gap:6px 14px"><span class="mut" style="font-size:15px">Measured ${esc(D.updated)}${D.now.aqi == null ? '' : `: AQI ${D.now.aqi}`}${D.now.temp == null ? '' : `, ${Math.round(D.now.temp)}°C`}</span></span></div>${demo}${late}${bad}<div class="stack ${animate ? 'in' : ''}">${VIEWS[S.v]()}${foot()}</div>`;
-  if (!animate) scroller.scrollTo(0, keep);
-  sync();
+  if (before) { scroller.scrollTop = keep; carry(before); }
+  E = null; sync(); thumbs(!animate); reveal(!animate);
 }
+/* A choice such as “Wind” redraws the page. Panels that stay the same must not blink, bars grow from their old height, and rows keep their sideways position. */
+function snapshot() {
+  return { html: $$('.panel').map(p => p.innerHTML), bars: $$('.bars').map(b => $$('i', b).map(i => i.offsetHeight)), side: $$('.seg,.sc').map(x => x.scrollLeft), open: $$('details').map(d => d.open) };
+}
+function carry(b) {
+  $$('.seg,.sc').forEach((x, i) => { x.scrollLeft = b.side[i] || 0; });
+  $$('details').forEach((d, i) => { if (b.open[i] != null) d.open = b.open[i]; });
+  $$('.panel').forEach((p, i) => { if (p.innerHTML === b.html[i]) p.classList.add('same'); });
+  $$('.bars').forEach((x, k) => { const old = b.bars[k]; const now = $$('i', x); if (!old || old.length !== now.length) return; x.classList.add('same'); if (calm.matches) return; now.forEach((e, i) => { const h = e.offsetHeight || 1; if (h !== old[i]) e.animate([{ transform: `scaleY(${old[i] / h})` }, { transform: 'none' }], { duration: 480, delay: Math.min(120, i * 6), easing: EASE.smooth, fill: 'backwards' }); }); });
+}
+/* The highlight of a button row is one object that glides to the chosen button. */
+const seat = {};
+function thumbs(glide) {
+  $$('.seg').forEach(g => {
+    const on = $('[aria-pressed=true]', g), id = on?.dataset.set; if (!on) return; const th = document.createElement('span'); th.className = 'thumb'; g.prepend(th);
+    const a = seat[id], x = on.offsetLeft, w = on.offsetWidth; seat[id] = [x, w]; th.style.cssText = `transform:translateX(${x}px);width:${w}px`;
+    if (glide && a && a[0] !== x && !calm.matches) th.animate([{ transform: `translateX(${a[0]}px)`, width: a[1] + 'px' }, { transform: `translateX(${x}px)`, width: w + 'px' }], { duration: MS.bounce, easing: EASE.bounce });
+    if (g.scrollWidth > g.clientWidth) g.scrollTo({ left: x - (g.clientWidth - w) / 2, behavior: glide && !calm.matches ? 'smooth' : 'auto' });
+  });
+}
+/* Charts draw themselves when they come into view, not while they are still off screen. */
+const eye = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('seen'); eye.unobserve(e.target); } }), { root: scroller, rootMargin: '0px 0px -8% 0px' });
+function reveal(now) { eye.disconnect(); $$('.panel').forEach(p => now ? p.classList.add('seen') : eye.observe(p)); }
 function sync() {
-  root.style.setProperty('--i', S.v); bg.classList.toggle('sub', S.v > 0);
+  bg.classList.toggle('sub', S.v > 0);
   $$('.nav button').forEach((b, i) => i === S.v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $$('[data-m]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.m === S.m));
   $$('[data-tip]').forEach(b => { b.hidden = +b.dataset.tip !== S.tip; }); $('.dot')?.classList.toggle('hint', S.tip === 0);
   const h = $('[data-mname]'); if (h) h.textContent = small() ? CARDS[S.m].name : D.nowI ? `${CARDS[S.m].name}: last ${D.nowI} and next 24 hours` : `${CARDS[S.m].name}, next 24 hours`;
   const L = $('[data-legend]'); if (L) { L.innerHTML = legend(S.m); L.hidden = !zones(S.m).length; $('[data-bands]').innerHTML = zones(S.m).map(z => `<rect x="0" width="1000" fill="${z[2]}"></rect>`).join(''); $('#lg').innerHTML = zones(S.m).slice().reverse().map(z => `<stop stop-color="${z[2]}"></stop><stop stop-color="${z[2]}"></stop>`).join(''); $('[data-line=f]').setAttribute('stroke', zones(S.m).length ? 'url(#lg)' : '#fff'); }
   const p = $('[data-act=play]'); if (p) { $('path', p).setAttribute('d', S.on ? 'M3 2h4v12H3zM9 2h4v12H9z' : 'M4 2l10 6-10 6z'); $('span', p).textContent = S.on ? 'Pause' : 'Play'; }
-  const i = $('.tl input'); if (i) i.value = tt; force = 1; go();
+  E = null; force = 1; go();
 }
 
 /* ---------- motion ---------- */
@@ -160,80 +205,151 @@ const at = (d, x) => {
 const range = m => { const d = series[m], lo = Math.min(...d), hi = Math.max(...d), pad = Math.max(0, CARDS[m].span - (hi - lo)) / 2, a = m === 1 ? lo - pad : Math.max(0, lo - pad); return [a, Math.max(hi + pad, a + CARDS[m].span)]; };
 const yOf = v => 132 - (v - sLo) / (sHi - sLo || 1) * 92;
 const sceneAt = h => h.mm >= 7.6 ? 'storm' : (h.past || h.rp >= 50) && h.mm >= .1 ? 'rain' : h.aqi > 100 ? 'haze' : 'clear';
-function go() { if (!raf && D && !D.empty) { last = performance.now(); raf = requestAnimationFrame(tick); } }
+function go() { if (!raf && D && !D.empty) { last = performance.now() - 8; raf = requestAnimationFrame(tick); } }
+let mSeen = null;
 function tick(n) {
-  raf = 0; let far = force; force = 0; const k = calm.matches ? 1 : 1 - Math.exp(-Math.min(50, Math.max(8, n - last)) / 110), dt = Math.min(60, n - last); last = n;
-  const ease = (a, b, e) => { if (Math.abs(b - a) < e) return b; far = 1; return a + (b - a) * k; };
-  if (S.on) { far = 1; tt = Math.min(N() - 1, tt + dt / 650); const i = $('.tl input'); if (i) i.value = tt; if (tt >= N() - 1) { S.on = false; sync(); } }
-  px = ease(px, qx, .002); py = ease(py, qy, .002);
-  if (N()) { t = ease(t, tt, .004); const [lo, hi] = range(S.m), swap = S.m !== tick.m; if (sLo == null) { sLo = lo; sHi = hi; } if (swap && cur) { const y = cur.map(v => (132 - yOf(v)) / 92); sLo = lo; sHi = hi; cur = y.map(p => lo + p * (hi - lo)); } tick.m = S.m; sLo = lo; sHi = hi; const tar = series[S.m]; cur = cur && cur.length === tar.length ? cur.map((v, i) => ease(v, tar[i], (hi - lo) / 900)) : tar; val = series.map((d, i) => val ? ease(val[i], at(d, t), .02) : at(d, t)); }
-  paint(); const wet = rain(n); if ((far || wet) && !raf) raf = requestAnimationFrame(tick);
+  raf = 0; let far = 0; const f = force; force = 0; const dt = Math.min(.05, Math.max(.001, (n - last) / 1000)); last = n;
+  RATE.to = S.on ? 1 : 0; if (RATE.step(dt, .01)) far = 1; // Play speeds up and slows down instead of starting with a jerk
+  if (S.on) { far = 1; tt = Math.min(N() - 1, tt + dt / .65 * RATE.x); if (tt >= N() - 1) { S.on = false; sync(); } }
+  PX.to = qx; PY.to = qy; const air = PX.step(dt, .0015) | PY.step(dt, .0015); if (air) far = 1;
+  let moved = f, shaped = f;
+  if (N()) {
+    T1.to = tt; if (T1.step(dt, .002)) { moved = 1; far = 1; } GROW.to = hold ? 1.38 : 1; if (OVER.step(dt, .1) | GROW.step(dt, .002)) { moved = 1; far = 1; }
+    const [lo, hi] = range(S.m), d = series[S.m];
+    if (line.length !== d.length) { line = d.map(v => new Spring(v, .5)); LO.jump(lo); HI.jump(hi); mSeen = S.m; shaped = 1; }
+    else if (mSeen !== S.m) { // keep the shape on screen, change only what the heights mean
+      const y = line.map(p => (p.x - LO.x) / (HI.x - LO.x || 1)), k = (hi - lo) / (HI.x - LO.x || 1); LO.jump(lo); HI.jump(hi); line.forEach((p, i) => { p.x = lo + y[i] * (hi - lo); p.v *= k; }); mSeen = S.m; shaped = 1; }
+    LO.to = lo; HI.to = hi; if (LO.step(dt, .001) | HI.step(dt, .001)) { shaped = 1; far = 1; }
+    const e = (hi - lo) / 1500; line.forEach((p, i) => { p.to = d[i]; if (p.step(dt, e)) { shaped = 1; far = 1; } });
+    sLo = LO.x; sHi = HI.x;
+  }
+  if (moved || shaped || air) paint(moved, shaped, f); const wet = rain(n); if ((far || wet) && !raf) raf = requestAnimationFrame(tick);
 }
+/* Elements and sizes are looked up once per redraw or resize, never inside a frame. */
+let E = null, G = null;
+function look() {
+  const one = q => $(q); E = { night: one('.night'), sun: one('.sun'), moon: one('.moon'), cw: one('.cw'), hills: one('.hills'), eyes: document.querySelector('#bot .look'), tl: one('.tl') };
+  if (E.tl) Object.assign(E, { dot: one('.dot'), stem: one('.stem'), bub: one('.bub'), bb: one('.bub b'), bs: one('.bub span'), area: one('[data-area]'), lines: $$('[data-line]'), bands: $$('[data-bands] rect'), stops: $$('#lg stop'), labs: $$('.lab'), tip: one('.tl > .tip'), range: one('.tl input'),
+    big: one('[data-big]'), when: one('[data-when]'), kind: one('[data-kind]'), cond: one('[data-cond]'), v: CARDS.map((c, i) => one(`[data-v="${i}"]`)), n: CARDS.map((c, i) => one(`[data-n="${i}"]`)), arc0: one('[data-arc="0"]'), arc4: one('[data-arc="4"]'), tdot: one('[data-tdot]'), water: one('[data-water]'), drop: $$('[data-drop]'), arrow: one('[data-arrow]') });
+}
+function measure() {
+  const W = root.clientWidth, sml = W < 761, y0 = root.getBoundingClientRect().top; G = { W, sml, vh: scroller.clientHeight, oy: 70 };
+  if (E.tl) { const y = $('.hero').getBoundingClientRect().top - y0 - (sml ? 2 : 24), r = E.tl.getBoundingClientRect(); Object.assign(G, { oy: y, w: E.tl.clientWidth, h: E.tl.clientHeight, bw: 0 }); E.cw.style.top = y + 'px'; } else E.cw.style.top = '';
+}
+const put = (e, v) => { if (e && e._t !== v) { e._t = v; e.textContent = v; } };
+const css1 = (e, k, v) => { if (e && e['_' + k] !== v) { e['_' + k] = v; e.style[k] = v; } };
+const attr = (e, k, v) => { if (e && e['_' + k] !== v) { e['_' + k] = v; e.setAttribute(k, v); } };
+
 const sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-function paint() {
+function paint(moved = 1, shaped = 1, all = 1) {
   if (!N()) { bg.dataset.s = 'clear'; return; }
-  const W = root.clientWidth, i = Math.min(N() - 1, Math.max(0, Math.round(t))), H = D.all[i], h = (D.all[0].h + t) % 24, s = sceneAt(H), sub = S.v > 0;
+  if (!E) look(); if (!G || all) measure();
+  const t = T1.x, W = G.W, sml = G.sml, i = Math.min(N() - 1, Math.max(0, Math.round(t))), H = D.all[i], h = (D.all[0].h + t) % 24, s = sceneAt(H), sub = S.v > 0, px = PX.x, py = PY.x;
   if (s !== scene) { scene = s; bg.dataset.s = s; }
   const dark = Math.max(sm(16.8, 19, h), 1 - sm(5.2, 7.2, h)), open = s === 'haze' || s === 'clear';
-  $('.night').style.opacity = dark * .82;
-  // Keep the cloud beside the temperature on wide screens and below the headline on phones, whatever is above it.
-  if ($('.tl')) { const top0 = root.getBoundingClientRect().top, small = W < 760, y0 = $('.hero').getBoundingClientRect().top - (small ? 2 : 24) - top0; $('.cw').style.top = `${y0}px`; } else $('.cw').style.top = '';
-  const oy = $('.tl') ? parseFloat($('.cw').style.top) || 70 : 70, orb = (el, p, o) => { el.style.transform = `translate(${W * (small() && !sub ? .5 + .36 * p : .12 + .7 * p) - 210}px,${small() ? oy - 110 - Math.sin(Math.PI * Math.min(1, Math.max(0, p))) * 46 : oy + 80 - Math.sin(Math.PI * Math.min(1, Math.max(0, p))) * 130}px) scale(${small() ? .62 : 1})`; el.style.opacity = open ? o * (sub ? .22 : 1) : 0; };
-  orb($('.sun'), (h - 6.5) / 11, 1 - dark); orb($('.moon'), ((h + 6) % 24) / 12.5, dark);
-  $('.cw').style.transform = `translate(${px * 34}px,${py * 18}px)`; $('.cw').style.opacity = sub ? .22 : 1; $('.hills').style.transform = `translateX(${px * -14}px) scale(1.03)`;
-  const tl = $('.tl'); if (!tl) return;
-  const [a, te, rn, hu, uv, ws] = val, set = (q, v) => { const e = $(q); if (e && e.textContent !== v) e.textContent = v; }, has = CARDS.map(c => H[c.key] != null);
-  const zero = v => Object.is(v, -0) ? 0 : v;
-  set('[data-big]', has[1] ? String(zero(Math.round(te))) : '–');
-  val.forEach((v, j) => set(`[data-v="${j}"]`, has[j] ? (j === 4 ? Math.max(0, v).toFixed(1) : zero(Math.round(j === 1 ? v : Math.max(0, v)))) + CARDS[j].unit : '–'));
-  set('[data-when]', `${H.day}, ${String(H.h).padStart(2, '0')}:00`); set('[data-kind]', H.past ? 'Measured' : 'Forecast'); const night = dark > .5;
-  set('[data-cond]', { haze: night ? 'Hazy night' : 'Hazy', rain: H.past ? 'Rain' : 'Rain likely', storm: 'Very heavy rain', clear: night ? 'Dry night' : 'Dry' }[s]);
-  [[0, a / 300, aqiColor(a)], [4, uv / 11, '#d5b3ff']].forEach(([c, v, col]) => { const e = $(`[data-arc="${c}"]`); e.setAttribute('stroke-dasharray', `${Math.min(100, Math.max(.01, v * 100))} 200`); e.setAttribute('stroke', col); });
+  css1(E.night, 'opacity', (dark * .82).toFixed(3));
+  const orb = (el, p, o) => { const up = Math.sin(Math.PI * Math.min(1, Math.max(0, p))); css1(el, 'transform', `translate3d(${(W * (sml && !sub ? .5 + .36 * p : (sub ? .12 + .7 * p : .34 + .5 * p)) - 210 + px * 12).toFixed(1)}px,${(sml ? G.oy - 110 - up * 46 : G.oy + 80 - up * 130).toFixed(1)}px,0) scale(${sml ? .62 : 1})`); css1(el, 'opacity', (open ? o * (sub ? .22 : 1) : 0).toFixed(3)); };
+  orb(E.sun, (h - 6.5) / 11, 1 - dark); orb(E.moon, ((h + 6) % 24) / 12.5, dark);
+  css1(E.cw, 'transform', `translate3d(${(px * 34).toFixed(1)}px,${(py * 18).toFixed(1)}px,0)`); css1(E.cw, 'opacity', sub ? '.22' : '1'); css1(E.hills, 'transform', `translate3d(${(px * -14).toFixed(1)}px,0,0) scale(1.03)`);
+  if (E.eyes) css1(E.eyes, 'transform', `translate(${(px * 5).toFixed(2)}px,${(py * 3).toFixed(2)}px)`);
+  if (!E.tl || !(moved || shaped)) return;
+  const zero = v => Object.is(v, -0) ? 0 : v, w = G.w, ky = G.h / 150, n1 = N() - 1, Z = zones(S.m), val = series.map(d => at(d, t)), [a, te, rn, hu, uv] = val, cur = line.map(p => p.x);
+  const txt = v => v == null ? '–' : (S.m === 4 ? v.toFixed(1) : zero(Math.round(v))) + CARDS[S.m].unit, night = dark > .5;
+  put(E.big, H.t == null ? '–' : String(zero(Math.round(te))));
+  val.forEach((v, j) => put(E.v[j], H[CARDS[j].key] == null ? '–' : (j === 4 ? Math.max(0, v).toFixed(1) : zero(Math.round(j === 1 ? v : Math.max(0, v)))) + CARDS[j].unit));
+  put(E.when, `${H.day}, ${String(H.h).padStart(2, '0')}:00`); put(E.kind, H.past ? 'Measured' : 'Forecast');
+  put(E.cond, { haze: night ? 'Hazy night' : 'Hazy', rain: H.past ? 'Rain' : 'Rain likely', storm: 'Very heavy rain', clear: night ? 'Dry night' : 'Dry' }[s]);
+  [[E.arc0, a / 300, aqiColor(a)], [E.arc4, uv / 11, '#d5b3ff']].forEach(([e, v, col]) => { attr(e, 'stroke-dasharray', `${Math.min(100, Math.max(.01, v * 100)).toFixed(1)} 200`); css1(e, 'stroke', col); });
   const lo = Math.min(...series[1]), hi = Math.max(...series[1]);
-  $('[data-tdot]').setAttribute('cx', 8 + Math.min(1, Math.max(0, (te - lo) / (hi - lo || 1))) * 104); $('[data-water]').setAttribute('transform', `translate(${(t * 9) % 60},${46 - Math.max(0, hu) * .46})`);
-  $$('[data-drop]').forEach((e, j) => e.setAttribute('opacity', H.past ? .2 : .2 + .8 * Math.min(1, Math.max(0, rn / 20 - j))));
+  attr(E.tdot, 'cx', (8 + Math.min(1, Math.max(0, (te - lo) / (hi - lo || 1))) * 104).toFixed(1)); attr(E.water, 'transform', `translate(${((t * 9) % 60).toFixed(1)},${(46 - Math.max(0, hu) * .46).toFixed(1)})`);
+  E.drop.forEach((e, j) => attr(e, 'opacity', (H.past ? .2 : .2 + .8 * Math.min(1, Math.max(0, rn / 20 - j))).toFixed(2)));
   // Wind direction is where it comes FROM; the arrow shows where it blows to. Turn the short way round between hours.
-  const w0 = D.all[Math.floor(t)]?.wd ?? 0, w1 = D.all[Math.min(N() - 1, Math.floor(t) + 1)]?.wd ?? w0; $('[data-arrow]').setAttribute('transform', `rotate(${w0 + ((w1 - w0 + 540) % 360 - 180) * (t % 1) + 180} 60 29)`);
-  set('[data-n="0"]', H.cat); set('[data-n="1"]', `High ${Math.round(hi)}°, low ${Math.round(lo)}°`); set('[data-n="2"]', H.past ? `${H.mm ?? '–'} mm fell` : `${H.mm ?? '–'} mm expected`); set('[data-n="3"]', hu > 80 ? 'Damp' : hu > 40 ? 'Comfortable' : 'Dry');
-  set('[data-n="4"]', uv >= 11 ? 'Extreme' : uv >= 8 ? 'Very high' : uv >= 6 ? 'High' : uv >= 3 ? 'Moderate' : uv >= .05 ? 'Low' : 'None'); set('[data-n="5"]', `From ${H.from}`);
-  const w = tl.clientWidth, n1 = N() - 1, x = t / n1, Z = zones(S.m); let d = ''; for (let j = 0; j <= n1 * 6; j++) d += (j ? 'L' : 'M') + (j / n1 / 6 * 1000).toFixed(1) + ' ' + yOf(at(cur, j / 6)).toFixed(1);
-  $$('[data-line]').forEach(e => e.setAttribute('d', d)); $('[data-area]').setAttribute('d', d + 'L1000 150L0 150Z');
-  const cl = v => Math.min(150, Math.max(8, v)), stops = $$('#lg stop');
-  $$('[data-bands] rect').forEach((e, j) => { const top = cl(yOf(Z[j][1])), bot = cl(yOf(Z[j][0])); e.setAttribute('y', top); e.setAttribute('height', Math.max(0, bot - top)); const g = (Z.length - 1 - j) * 2; stops[g].setAttribute('offset', Math.min(1, Math.max(0, yOf(Z[j][1]) / 150))); stops[g + 1].setAttribute('offset', Math.min(1, Math.max(0, yOf(Z[j][0]) / 150))); });
-  const ky = tl.clientHeight / 150, v0 = at(cur, t), y = yOf(v0) * ky, dx = x * w; /* the drawing is 150 units high whatever its height on screen */ $('.dot').style.transform = `translate(${dx}px,${y}px)`; $('.stem').style.transform = `translateX(${dx}px)`; $('.stem').style.top = y + 'px';
-  const txt = v => v == null ? '–' : (S.m === 4 ? v.toFixed(1) : zero(Math.round(v))) + CARDS[S.m].unit, bub = $('.bub'), bw = bub.offsetWidth, z = Z.find(q => H[CARDS[S.m].key] <= q[1]);
-  set('.bub b', txt(H[CARDS[S.m].key])); set('.bub span', `${String(H.h).padStart(2, '0')}:00${S.m === 0 ? ', ' + H.cat.toLowerCase() : z && S.m === 4 ? ', ' + z[3].toLowerCase() : S.m === 5 ? ' km/h' : ''}`);
-  bub.style.transform = `translate(${Math.min(w - bw + 14, Math.max(-14, dx - bw / 2))}px,${y - (W < 760 ? 44 : 54)}px)`;
-  const T = $('.tl > .tip'); if (T && !T.hidden) T.style.left = Math.min(w - 262, Math.max(-14, dx - 14)) + 'px';
-  $$('.lab').forEach(e => { const j = +e.dataset.l, s2 = txt(D.all[j][CARDS[S.m].key]), lx = j / n1 * w; e.style.transform = `translate(${lx}px,${yOf(cur[j]) * ky - (W < 760 ? 26 : 38)}px)`; e.style.opacity = Math.abs(lx - dx) < bw / 2 + 26 ? 0 : 1; if (e.textContent !== s2) e.textContent = s2; });
+  const w0 = D.all[Math.floor(t)]?.wd ?? 0, w1 = D.all[Math.min(n1, Math.floor(t) + 1)]?.wd ?? w0; attr(E.arrow, 'transform', `rotate(${(w0 + ((w1 - w0 + 540) % 360 - 180) * (t % 1) + 180).toFixed(1)} 60 29)`);
+  put(E.n[0], H.cat); put(E.n[1], `High ${Math.round(hi)}°, low ${Math.round(lo)}°`); put(E.n[2], H.past ? `${H.mm ?? '–'} mm fell` : `${H.mm ?? '–'} mm expected`); put(E.n[3], hu > 80 ? 'Damp' : hu > 40 ? 'Comfortable' : 'Dry');
+  put(E.n[4], uv >= 11 ? 'Extreme' : uv >= 8 ? 'Very high' : uv >= 6 ? 'High' : uv >= 3 ? 'Moderate' : uv >= .05 ? 'Low' : 'None'); put(E.n[5], `From ${H.from}`);
+  if (shaped) { // the line, its colours and its numbers only change with the measure, not while the dot moves
+    let d = ''; for (let j = 0; j <= n1 * 6; j++) d += (j ? 'L' : 'M') + (j / n1 / 6 * 1000).toFixed(1) + ' ' + yOf(at(cur, j / 6)).toFixed(1);
+    E.lines.forEach(e => e.setAttribute('d', d)); E.area.setAttribute('d', d + 'L1000 150L0 150Z');
+    const cl = v => Math.min(150, Math.max(8, v)), off = v => Math.min(1, Math.max(0, yOf(v) / 150));
+    E.bands.forEach((e, j) => { const top = cl(yOf(Z[j][1])), bot = cl(yOf(Z[j][0])); e.setAttribute('y', top); e.setAttribute('height', Math.max(0, bot - top)); const g = (Z.length - 1 - j) * 2; E.stops[g].setAttribute('offset', off(Z[j][1])); E.stops[g + 1].setAttribute('offset', off(Z[j][0])); });
+    E.labs.forEach(e => { const j = +e.dataset.l; put(e, txt(D.all[j][CARDS[S.m].key])); css1(e, 'transform', `translate3d(${(j / n1 * w + (j && j === D.nowI ? 18 : 0)).toFixed(1)}px,${(yOf(cur[j]) * ky - (sml ? 26 : 38)).toFixed(1)}px,0)`); });
+  }
+  const z = Z.find(q => H[CARDS[S.m].key] <= q[1]), b1 = txt(H[CARDS[S.m].key]), b2 = `${String(H.h).padStart(2, '0')}:00${S.m === 0 ? ', ' + H.cat.toLowerCase() : z && S.m === 4 ? ', ' + z[3].toLowerCase() : S.m === 5 ? ' km/h' : ''}`;
+  if (E.bs._t !== b2 || E.bb._t !== b1 || !G.bw) { put(E.bb, b1); put(E.bs, b2); G.bw = E.bub.offsetWidth; }
+  const dx = t / n1 * w + OVER.x, y = yOf(at(cur, t)) * ky, bw = G.bw;
+  css1(E.dot, 'transform', `translate3d(${dx.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${GROW.x.toFixed(3)})`); css1(E.stem, 'transform', `translate3d(${dx.toFixed(1)}px,${y.toFixed(1)}px,0) scaleY(${((G.h - y) / G.h).toFixed(3)})`);
+  const bx = Math.min(w - bw + 14, Math.max(-14, dx - bw / 2)), mid = bx + bw / 2;
+  css1(E.bub, 'transform', `translate3d(${bx.toFixed(1)}px,${(y - (sml ? 44 : 54)).toFixed(1)}px,0)`);
+  if (E.tip && !E.tip.hidden) { const tw = sml ? 236 : 270, x = Math.min(w - tw + 14, Math.max(-14, dx - 30)); E.tip.style.left = x + 'px'; E.tip.style.setProperty('--ax', Math.min(tw - 32, Math.max(16, dx - x - 8)) + 'px'); }
+  E.labs.forEach(e => css1(e, 'opacity', Math.abs(+e.dataset.l / n1 * w - mid) < bw / 2 + 20 ? '0' : '1'));
+  if (!hold) { const q = Math.round(tt); if (E.range._q !== q) { E.range._q = q; E.range.value = q; } }
 }
 const drops = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), z: .4 + Math.random() * .6 })); let rl = 0, was = false;
 function rain(n) {
-  const c = $('.wet'), on = (scene === 'rain' || scene === 'storm') && S.v === 0; if (!on && !was) return false;
-  const W = root.clientWidth, H = Math.min(900, root.clientHeight), R = Math.min(3, Math.max(2, devicePixelRatio || 1)); if (c.width !== Math.round(W * R) || c.height !== Math.round(H * R)) { c.width = Math.round(W * R); c.height = Math.round(H * R); }
+  const c = $('.wet'), on = (scene === 'rain' || scene === 'storm') && S.v === 0 && scroller.scrollTop < 520; if (!on && !was) return false;
+  const W = root.clientWidth, H = scroller.clientHeight, R = Math.min(2, devicePixelRatio || 1), w = Math.round(W * R), h = Math.round(H * R); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   const g = c.getContext('2d'), dt = Math.min(50, n - (rl || n)) / 1000; rl = n; g.setTransform(R, 0, 0, R, 0, 0); g.clearRect(0, 0, W, H); was = on; if (!on) return false; g.lineCap = 'round';
-  drops.forEach(d => { d.y += dt * d.z * 1.5; if (d.y > 1.05) { d.y = -.05; d.x = Math.random(); } const x = d.x * W - d.y * 60, y = d.y * H; g.strokeStyle = `rgba(214,232,255,${d.z * .42})`; g.lineWidth = d.z * 1.7; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 5 * d.z, y + 26 * d.z); g.stroke(); });
+  for (const [a, b] of [[.4, .6], [.6, .8], [.8, 1.01]]) { g.beginPath(); for (const d of drops) { if (d.z < a || d.z >= b) continue; d.y += dt * d.z * 1.5; if (d.y > 1.05) { d.y = -.05; d.x = Math.random(); } const x = d.x * W - d.y * 60, y = d.y * H; g.moveTo(x, y); g.lineTo(x - 5 * d.z, y + 26 * d.z); } g.strokeStyle = `rgba(214,232,255,${b * .4})`; g.lineWidth = b * 1.6; g.stroke(); }
   return !calm.matches;
 }
 
 (() => { const c = document.createElement('canvas'); c.width = c.height = 160; const g = c.getContext('2d'), d = g.createImageData(160, 160); for (let i = 0; i < d.data.length; i += 4) { d.data[i] = d.data[i + 1] = d.data[i + 2] = Math.random() * 255; d.data[i + 3] = 7; } g.putImageData(d, 0, 0); $('.grain').style.backgroundImage = `url(${c.toDataURL()})`; })();
 
 /* ---------- input ---------- */
-function to(v) { if (v === S.v || !D) return; S.v = v; S.on = false; root.style.setProperty('--i', v); view.classList.add('out'); setTimeout(() => { draw(); scroller.scrollTo(0, 0); view.classList.remove('out'); }, calm.matches ? 0 : 190); }
+const places = {}; let turn = 0;
+function to(v) {
+  if (!D) return; if (v === S.v) { scroller.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); return; } // tapping the open tab goes to the top, as on iPhone
+  places[S.v] = scroller.scrollTop; const dir = v > S.v ? 1 : -1, id = ++turn; S.v = v; S.on = false; S.tip = -1; root.style.setProperty('--dir', dir); slide(v);
+  $$('.nav button').forEach((b, i) => i === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  const show = () => { if (id !== turn) return; draw(); scroller.scrollTop = v ? 0 : places[0] || 0; view.classList.remove('out'); };
+  if (calm.matches) return show(); view.classList.add('out'); setTimeout(show, 110);
+}
+/* The menu highlight stretches a little towards where it is going, then settles. */
+let pillAt = 0;
+function slide(v) {
+  const p = $('.pill'), sml = small(), from = pillAt; pillAt = v; root.style.setProperty('--i', v); if (from === v || calm.matches) return;
+  const s = 1 + Math.min(.22, Math.abs(v - from) * .08); p.animate([{ scale: '1 1' }, { scale: sml ? `${s} .94` : `.96 ${s}`, offset: .28 }, { scale: '1 1' }], { duration: 420, easing: 'ease-out' });
+}
 const endTips = () => { S.tip = -1; store.set('aw-tips', 'seen'); if (!store.get('aw-bot')) { bot.classList.add('hello'); setTimeout(() => bot.classList.remove('hello'), 7000); } };
 root.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.go) to(+d.go);
-  else if (d.m) { S.m = +d.m; sync(); }
+  else if (d.m) { S.m = +d.m; if (S.tip === 2) endTips(); sync(); }
   else if (d.set) { S[d.set] = d.set === 'rep' ? +d.val : d.val; if (d.set === 'l') { store.set('aw-lang', S.l); botLang(); } draw(false); if (d.set === 'rep') scroller.scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); else $(`[data-set="${d.set}"][data-val="${d.val}"]`)?.focus({ preventScroll: true }); }
-  else if (d.act === 'play') { if (!S.on && tt > N() - 1.1) tt = D.nowI; S.on = !S.on; if (S.tip >= 0) endTips(); sync(); }
+  else if (d.act === 'play') { if (!S.on && tt > N() - 1.1) { tt = D.nowI; T1.set(.55); } else T1.set(.3); if (S.on) tt = Math.min(N() - 1, Math.round(tt + .2)); S.on = !S.on; if (S.tip >= 0) endTips(); sync(); }
   else if (d.act === 'help') { S.tip = 0; sync(); } else if (d.act === 'next') { S.tip++; sync(); } else if (d.act === 'skip') { endTips(); sync(); }
   else if (d.act === 'details') send('streamlit:setComponentValue', { value: { page: 'details', at: Date.now() }, dataType: 'json' });
 });
-root.addEventListener('input', e => { if (e.target.matches('.tl input')) { tt = +e.target.value; if (S.on) { S.on = false; sync(); } go(); } });
+// Keyboard and screen readers use the hidden slider; fingers and the mouse use the drag below.
+root.addEventListener('input', e => { if (e.target.matches('.tl input')) { tt = +e.target.value; T1.set(.3); if (S.on) { S.on = false; sync(); } go(); } });
+/* Dragging the dot: it follows the finger exactly, resists at the ends, and when let go carries on with the speed it had to the nearest hour. */
+let drag = null;
+const rubber = (d, size) => Math.sign(d) * (1 - 1 / (Math.abs(d) * .55 / size + 1)) * size;
+function pull(x) {
+  const n1 = N() - 1, r = drag.r, u = (x - r.left + drag.off) / r.width * n1, c = Math.min(n1, Math.max(0, u)), hour = Math.round(c); tt = c; OVER.to = rubber((u - c) / n1 * r.width, 60); OVER.set(.08); if (hour !== drag.hour) { drag.hour = hour; buzz(); }
+  const now = performance.now(); drag.log.push([now, c]); while (drag.log.length > 2 && now - drag.log[0][0] > 90) drag.log.shift(); go();
+}
+function grab(e) {
+  hold = true; drag.on = true; E.tl.classList.add('hold'); if (S.on) { S.on = false; sync(); } const at0 = drag.r.left + T1.x / (N() - 1) * drag.r.width, near = Math.abs(e.clientX - at0) < 34; drag.off = near ? at0 - drag.x0 : 0; T1.set(near ? .045 : .14); try { E.tl.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } pull(e.clientX);
+}
+root.addEventListener('pointerdown', e => {
+  const tl = e.target.closest('.tl'); if (!tl || e.button || e.target.closest('.tip') || !E?.tl) return;
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, r: tl.getBoundingClientRect(), log: [], hour: Math.round(tt), on: false, off: 0 }; if (e.pointerType === 'mouse') { e.preventDefault(); grab(e); }
+});
+root.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return; if (!drag.on) { if (Math.abs(e.clientX - drag.x0) < 5) return; grab(e); } else { if (T1.w < 100 && Math.abs(T1.x - tt) < .15) T1.set(.045); pull(e.clientX); }
+});
+function drop(e) {
+  if (!drag || e.pointerId !== drag.id) return; const g = drag; drag = null; if (!g.on) { if (e.type === 'pointerup') { tt = Math.round(Math.min(N() - 1, Math.max(0, (e.clientX - g.r.left) / g.r.width * (N() - 1)))); T1.set(.38, .86); buzz(); if (S.on) S.on = false; sync(); } return; }
+  hold = false; E.tl?.classList.remove('hold'); const [a, b] = [g.log[0], g.log.at(-1)], v = a && b && b[0] > a[0] && performance.now() - b[0] < 60 ? (b[1] - a[1]) / (b[0] - a[0]) * 1000 : 0; // hours per second
+  tt = Math.round(Math.min(N() - 1, Math.max(0, tt + v * .12))); T1.v = v; T1.set(.38, .86); OVER.to = 0; OVER.set(.35, .8); if (S.tip === 0) { S.tip = 1; sync(); } go();
+}
+root.addEventListener('pointerup', drop); root.addEventListener('pointercancel', drop);
 root.addEventListener('change', e => { if (e.target.dataset.sel === 'shap') { S.shap = +e.target.value; draw(false); $('#shap')?.focus({ preventScroll: true }); } });
-root.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; qx = e.clientX / innerWidth - .5; qy = e.clientY / innerHeight - .5; go(); });
-new ResizeObserver(() => { if (small() !== wasSmall) { wasSmall = small(); const a = $('.al'); if (a) a.open = !wasSmall; if (D && !D.empty) sync(); } force = 1; go(); }).observe(root);
+root.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const c = e.target.closest?.('.cards button'); if (c) { const b = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - b.left + 'px'); c.style.setProperty('--my', e.clientY - b.top + 'px'); } qx = e.clientX / innerWidth - .5; qy = e.clientY / innerHeight - .5; go(); });
+new ResizeObserver(() => { if (small() !== wasSmall) { wasSmall = small(); const a = $('.al'); if (a) a.open = !wasSmall; if (D && !D.empty) sync(); } G = null; force = 1; go(); }).observe(root);
+addEventListener('resize', () => { $$('.thumb').forEach(x => x.remove()); thumbs(false); });
+scroller.addEventListener('scroll', () => { root.classList.toggle('deep', scroller.scrollTop > 6); if (was || scene === 'rain' || scene === 'storm') go(); }, { passive: true });
 
 /* ---------- robot assistant ---------- */
 // Questions go to Python (dashboard/app.py), which answers from the same payload.
@@ -244,7 +360,7 @@ let askId = '', askTimer = 0;
 const isUr = x => /[\u0600-\u06ff]/.test(x);
 function say(text, who, note = '') {
   const m = document.createElement('div'); m.className = 'msg ' + who; const p = document.createElement('p'); p.textContent = text; if (isUr(text)) { m.classList.add('ur'); m.dir = 'rtl'; m.lang = 'ur'; } m.append(p);
-  if (note) { const n = document.createElement('small'); n.textContent = note; m.append(n); } log.append(m); log.scrollTop = log.scrollHeight; return m;
+  if (note) { const n = document.createElement('small'); n.textContent = note; m.append(n); } log.append(m); log.scrollTo({ top: log.scrollHeight, behavior: calm.matches || log.childElementCount < 2 ? 'auto' : 'smooth' }); return m;
 }
 function botLang() {
   const t = T[S.l], ur = S.l === 'ur'; bot.querySelector('.sub').textContent = t.sub; bot.querySelector('.sub').classList.toggle('ur', ur);
@@ -255,17 +371,26 @@ function botLang() {
 }
 function ask(value, shown) {
   if (S.wait || !D) return; say(shown, 'me'); if (D.empty || !D.hours.length) return say(T[S.l].none, 'it');
-  askId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; S.wait = true; bot.classList.add('busy'); const w = document.createElement('div'); w.className = 'msg it wait'; w.innerHTML = '<span class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>'; log.append(w); log.scrollTop = log.scrollHeight;
+  askId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; S.wait = true; bot.classList.add('busy'); const w = document.createElement('div'); w.className = 'msg it wait'; w.innerHTML = '<span class="dots" aria-label="Thinking"><i></i><i></i><i></i></span>'; log.append(w); log.scrollTo({ top: log.scrollHeight, behavior: calm.matches ? 'auto' : 'smooth' });
   send('streamlit:setComponentValue', { value: { ask: value, id: askId, lang: S.l }, dataType: 'json' });
   clearTimeout(askTimer); askTimer = setTimeout(() => { if (S.wait) botReply({ text: T[S.l].slow, by: '' }); }, 60000);
 }
-function botReply(a) { S.wait = false; bot.classList.remove('busy'); log.querySelector('.wait')?.remove(); const t = T[a.lang === 'ur' ? 'ur' : 'en']; const m = say(a.text, 'it', a.by === 'AI' ? t.ai : a.by === 'rules' ? t.rules : ''); log.scrollTop = Math.max(0, m.offsetTop - 60); }
-function openBot(on) { bot.classList.toggle('open', on); chat.inert = !on; const b = bot.querySelector('.robot'); b.setAttribute('aria-expanded', on); b.setAttribute('aria-label', on ? 'Close the assistant' : 'Ask the weather assistant'); bot.classList.remove('hello'); store.set('aw-bot', 'seen'); if (on && matchMedia('(hover:hover)').matches && X.canType) bot.querySelector('input').focus({ preventScroll: true }); }
+function botReply(a) { S.wait = false; bot.classList.remove('busy'); log.querySelector('.wait')?.remove(); const t = T[a.lang === 'ur' ? 'ur' : 'en']; const m = say(a.text, 'it', a.by === 'AI' ? t.ai : a.by === 'rules' ? t.rules : ''); log.scrollTo({ top: Math.max(0, m.offsetTop - 60), behavior: calm.matches ? 'auto' : 'smooth' }); }
+function openBot(on) { bot.classList.toggle('open', on); chat.inert = !on; chat.style.transform = ''; chat.classList.remove('drag'); const b = bot.querySelector('.robot'); b.setAttribute('aria-expanded', on); b.setAttribute('aria-label', on ? 'Close the assistant' : 'Ask the weather assistant'); bot.classList.remove('hello'); store.set('aw-bot', 'seen'); if (on && matchMedia('(hover:hover)').matches && X.canType) bot.querySelector('input').focus({ preventScroll: true }); }
 function botReady() { bot.hidden = false; botLang(); if (!store.get('aw-bot') && S.tip < 0) setTimeout(() => { if (!bot.classList.contains('open')) bot.classList.add('hello'); setTimeout(() => bot.classList.remove('hello'), 7000); }, 1500); }
 bot.querySelector('.robot').onclick = () => openBot(!bot.classList.contains('open'));
 bot.querySelector('.shut').onclick = () => { openBot(false); bot.querySelector('.robot').focus(); };
 bot.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { S.l = b.dataset.lang; store.set('aw-lang', S.l); botLang(); if (S.v === 1) draw(false); }; });
 bot.querySelector('form').onsubmit = e => { e.preventDefault(); const q = bot.querySelector('input'), v = q.value.trim(); if (v && !S.wait) { ask(v, v); q.value = ''; } };
+bot.querySelector('.scrim').onclick = () => openBot(false);
+/* On a phone the chat is a sheet: pull its top bar down to close it. A short pull springs back, a flick closes. */
+(() => {
+  const head = chat.querySelector('header'); let g = null;
+  head.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' || e.target.closest('button')) return; g = { y: e.clientY, d: 0, log: [[performance.now(), 0]] }; head.setPointerCapture(e.pointerId); chat.classList.add('drag'); });
+  head.addEventListener('pointermove', e => { if (!g) return; const d = e.clientY - g.y; g.d = d > 0 ? d : rubber(d, 60); g.log.push([performance.now(), d]); while (g.log.length > 2 && performance.now() - g.log[0][0] > 90) g.log.shift(); chat.style.transform = `translateY(${g.d}px)`; });
+  const end = () => { if (!g) return; const a = g.log[0], b = g.log.at(-1), v = b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) : 0, shut = g.d + v * 140 > 130; g = null; chat.classList.remove('drag'); if (shut) openBot(false); else chat.style.transform = ''; };
+  head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+})();
 bot.addEventListener('keydown', e => { if (e.key === 'Escape') bot.querySelector('.shut').click(); });
 
 /* ---------- Streamlit ---------- */
@@ -276,8 +401,8 @@ addEventListener('message', e => {
   if (A.answer && A.answer.id === askId && S.wait) { clearTimeout(askTimer); botReply(A.answer); }
   if (had !== X.canType && D) botLang(); const s = JSON.stringify(p); if (s === seen) return;
   const first = !D; seen = s; D = p;
-  if (!D.empty) { D.all = [...(D.past || []), ...D.hours]; D.nowI = D.hours.length ? (D.past || []).length : 0; series = CARDS.map(c => fill(D.all.map(h => h[c.key]))); if (first) { tt = D.nowI; t = tt; } tt = Math.min(tt, Math.max(0, N() - 1)); t = Math.min(t, tt); val = cur = null; sLo = null; if (first && N() && !store.get('aw-tips')) S.tip = 0; }
-  draw(first); if (first) botReady();
+  if (!D.empty) { D.all = [...(D.past || []), ...D.hours]; D.nowI = D.hours.length ? (D.past || []).length : 0; series = CARDS.map(c => fill(D.all.map(h => h[c.key]))); if (first) { tt = Math.min(D.nowI + (D.cur || 0), D.all.length - 1); T1.jump(tt); } tt = Math.min(tt, Math.max(0, N() - 1)); line = []; if (first && N() && !store.get('aw-tips')) S.tip = 0; }
+  draw(first); if (first) { root.classList.add('ready'); botReady(); }
 });
 send('streamlit:componentReady', { apiVersion: 1 });
 send('streamlit:setFrameHeight', { height: innerHeight || 800 });

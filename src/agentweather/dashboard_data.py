@@ -83,8 +83,10 @@ def build_payload(read: Reader, settings: Settings, now: pd.Timestamp | None = N
     }
     payload["hours"], payload["models_used"] = _hours(read("forecast_ledger", 3), loc)
     runs = read("ledger_runs", 7)
+    # position of the current hour in the forecast: later than 0 when the newest run is old
+    payload["cur"] = min(len(payload["hours"]), max(0, int((now - last).total_seconds() // 3600) - 1))
     payload["past"] = _past(features, payload["hours"], loc)
-    payload["alerts"], payload["alertHistory"] = _alerts(read("alerts", 7), runs, when, loc)
+    payload["alerts"], payload["alertHistory"] = _alerts(read("alerts", 7), runs, when, loc, now)
     payload["reports"] = _reports(read("weather_reports", 14), when)
     payload["agents"] = _agents(read("agent_decisions", 2), runs, read("agent_calls", 7), read("failed_calls", 14), when)
     payload["drift"] = _drift(read("drift_log", 30), when)
@@ -133,7 +135,7 @@ def _hours(ledger: pd.DataFrame, loc) -> tuple[list[dict], dict]:
     return out, used
 
 
-def _alerts(alerts: pd.DataFrame, runs: pd.DataFrame, when, loc) -> tuple[list[dict], list[dict]]:
+def _alerts(alerts: pd.DataFrame, runs: pd.DataFrame, when, loc, now: pd.Timestamp) -> tuple[list[dict], list[dict]]:
     if alerts.empty:
         return [], []
 
@@ -149,7 +151,7 @@ def _alerts(alerts: pd.DataFrame, runs: pd.DataFrame, when, loc) -> tuple[list[d
     active = []
     if not runs.empty:
         run = runs.sort_values("run_time")["run_id"].iloc[-1]
-        cur = alerts[alerts["run_id"] == run]
+        cur = alerts[(alerts["run_id"] == run) & (alerts["window_end"] >= now.floor("h"))]  # leave out hazards that are over
         cur = cur.sort_values("level", key=lambda s: -s.map(LEVEL_ORDER).fillna(0), kind="stable")
         active = [item(a) for _, a in cur.iterrows()]
     hist = alerts[alerts["is_new"] == 1].sort_values("created_at", ascending=False).head(40)

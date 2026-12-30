@@ -46,10 +46,23 @@ def _cmd_agents(args) -> int:
     return 0 if out["status"] != "failed" else 1
 
 
+def hour_is_done(store=None, now=None) -> bool:
+    """True when an agent run has already finished in the current hour."""
+    from .store import get_store
+    from .utils import floor_hour, utc_now
+
+    hour = floor_hour(now if now is not None else utc_now())
+    runs = (store or get_store()).read("ledger_runs", start=hour)
+    return bool(len(runs)) and bool((runs["status"] != "failed").any())
+
+
 def _cmd_hourly(args) -> int:
     from .agents.graph import run_agents
     from .pipelines.feature_pipeline import run_hourly
 
+    if args.skip_if_done and hour_is_done():
+        print("This hour already has a forecast. Nothing to do.")
+        return 0
     features = run_hourly()
     print(features.message)
     out = run_agents(features=features.frame, trigger="hourly", force_report=args.force_report, force_drift=args.force_drift)
@@ -144,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for name, fn in (("agents", _cmd_agents), ("hourly", _cmd_hourly)):
         p = sub.add_parser(name)
+        p.add_argument("--skip-if-done", action="store_true", help="stop when this hour already has a forecast")
         p.add_argument("--force-report", action="store_true", help="write a weather report even if not due")
         p.add_argument("--force-drift", action="store_true", help="run drift checks even if not due")
         p.add_argument("--retrain-inline", action="store_true", help="train in this process when drift requests it")

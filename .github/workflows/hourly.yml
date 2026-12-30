@@ -2,7 +2,9 @@ name: Hourly — features + agents
 
 on:
   schedule:
-    - cron: "7 * * * *"          # every hour at :07 UTC (the top of the hour is congested on GitHub)
+    # GitHub starts scheduled runs late or drops them when it is busy, so every hour gets three chances.
+    # A run that finds the hour already done stops at once (--skip-if-done).
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
     inputs:
       force_report:
@@ -59,6 +61,7 @@ jobs:
         id: run
         run: >
           python -m agentweather hourly
+          ${{ github.event_name == 'schedule' && '--skip-if-done' || '' }}
           ${{ github.event.inputs.force_report == 'true' && '--force-report' || '' }}
           ${{ github.event.inputs.force_drift == 'true' && '--force-drift' || '' }}
 

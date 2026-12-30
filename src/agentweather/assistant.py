@@ -124,6 +124,7 @@ def answer(question: str, payload: dict, llm: LLMClient | None = None, lang: str
     if question not in PRESETS:
         lang = "ur" if urdu.is_urdu(question) else lang
     ur = lang == "ur"
+    payload = payload | {"hours": payload["hours"][payload.get("cur", 0):]}  # never answer "now" with an hour that has passed
 
     def rules(topic: str) -> dict:
         return {"text": (urdu.rule_answer if ur else rule_answer)(topic, payload), "by": "rules", "lang": "ur" if ur else "en"}
